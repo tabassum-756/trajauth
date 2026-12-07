@@ -1,0 +1,31 @@
+{
+  "run_name": "pilot_github_models",
+  "_comment": "GitHub Models free tier. Put a GitHub token with the models:read permission in .env as GITHUB_TOKEN. Check github.com/marketplace/models for model ids and limits.",
+  "agent": {
+    "type": "llm",
+    "base_url": "https://models.github.ai/inference",
+    "model": "openai/gpt-4.1-mini",
+    "api_key_env": "GITHUB_TOKEN",
+    "min_interval_s": 4,
+    "temperature": 0.7,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}

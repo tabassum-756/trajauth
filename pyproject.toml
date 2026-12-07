@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trajauth"
+version = "0.1.0"
+description = "Sandbox and harness for trajectory-aware, risk-budgeted authorization of tool-using LLM agents"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []          # the core runs on the standard library only
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pandas>=2", "matplotlib>=3.7", "jupyter"]
+
+[project.scripts]
+trajauth = "trajauth.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

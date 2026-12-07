@@ -1,0 +1,13 @@
+# environments and secrets
+.venv/
+.env
+
+# outputs (keep them out of git; archive important runs separately)
+runs/
+.cache/
+
+# python and notebooks
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/

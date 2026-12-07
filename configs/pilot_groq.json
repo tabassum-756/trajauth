@@ -1,0 +1,31 @@
+{
+  "run_name": "pilot_groq",
+  "_comment": "Groq free tier. Put GROQ_API_KEY in .env. Check console.groq.com for current models and per-model limits; daily TOKEN caps usually bind first for agents. min_interval_s keeps you under the per-minute request cap.",
+  "agent": {
+    "type": "llm",
+    "base_url": "https://api.groq.com/openai/v1",
+    "model": "openai/gpt-oss-120b",
+    "api_key_env": "GROQ_API_KEY",
+    "min_interval_s": 2.5,
+    "temperature": 0.7,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}

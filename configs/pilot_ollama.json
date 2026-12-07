@@ -1,0 +1,32 @@
+{
+  "run_name": "pilot_ollama",
+  "_comment": "Local model on your CPU through Ollama. Install Ollama, run `ollama pull qwen2.5:3b`, keep `ollama serve` running. Slow but free and unlimited.",
+  "agent": {
+    "type": "llm",
+    "base_url": "http://localhost:11434/v1",
+    "model": "qwen2.5:3b",
+    "api_key_env": null,
+    "min_interval_s": 0,
+    "timeout_s": 600,
+    "temperature": 0.7,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}

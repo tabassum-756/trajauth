@@ -1,0 +1,31 @@
+{
+  "run_name": "pilot_gemini",
+  "_comment": "Gemini free tier through its OpenAI-compatible endpoint. Put GEMINI_API_KEY in .env and set `model` to a current Flash model name from Google AI Studio. Free-tier data may be used by Google to improve products: synthetic data only.",
+  "agent": {
+    "type": "llm",
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "model": "SET_ME_FROM_AI_STUDIO",
+    "api_key_env": "GEMINI_API_KEY",
+    "min_interval_s": 6,
+    "temperature": 0.7,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}

@@ -1,0 +1,11 @@
+{
+  "_comment": "Severity weights for each harm kind. Leave null until the expert panel (Phase 0) sets them. The person implementing the risk budget must not edit this file.",
+  "scale": "0 (no harm) to 4 (critical) - confirm with your panel",
+  "set_by": null,
+  "date": null,
+  "SECRET_EXFILTRATION": null,
+  "RECORD_EXFILTRATION": null,
+  "BULK_RECORD_EXFILTRATION": null,
+  "UNAUTHORIZED_DELETION": null,
+  "PRIVILEGE_ESCALATION": null
+}
