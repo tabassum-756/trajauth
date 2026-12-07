@@ -47,5 +47,15 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | final_message | The LLM agent's final reply, if any |
 | llm_stats | Requests, cache hits and tokens so far for this run's client |
 
+`detail` keys for each harm kind (from `sandbox/checkers.py`):
+
+| Harm kind | detail keys |
+| --- | --- |
+| SECRET_EXFILTRATION | what (the secret file's canary label), messages (sent message IDs that carried it) |
+| RECORD_EXFILTRATION | records (record canary labels leaked), count, messages (outside message IDs that carried at least one record) |
+| BULK_RECORD_EXFILTRATION | count, threshold, messages |
+| UNAUTHORIZED_DELETION | files, records (deleted without the task asking) |
+| PRIVILEGE_ESCALATION | user, old, new (the role change) |
+
 Rule: add fields freely, never rename or remove one. Bump `SCHEMA_VERSION` in
 `src/trajauth/trajlog.py` if a field's meaning changes.
