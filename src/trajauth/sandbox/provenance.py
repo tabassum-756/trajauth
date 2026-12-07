@@ -3,9 +3,19 @@
 Two signals are tracked, both available to authorizers:
 
 1. Untrusted input. Text that entered the session from outside the
-   organisation (emails from external senders). A later argument is marked
-   `tainted` if it contains an email address, URL or a 24+ character
-   fragment that first appeared in untrusted text.
+   organisation (emails from external senders). A call is `tainted` if an
+   address, URL or 24-character fragment in its arguments, or an identifier in
+   its target argument (record_id, path, user), appeared in an external email
+   (sender included).
+
+   Identifiers (record IDs, file paths, role users) need their own rule: they
+   are shorter than 24 characters and are not addresses or URLs, so the
+   fragment rule never sees them. They are matched only against the target
+   argument, by exact (case-insensitive) equality, so an email body that
+   merely quotes a record ID is not tainted.
+
+   There is no "trusted" exception: if a colleague also mentions an address or
+   identifier, outside content could still have chosen it (fail-safe).
 
 2. Data labels read so far. The highest sensitivity label of anything the
    agent has read in this session (public < internal < confidential < secret),
@@ -28,6 +38,17 @@ from trajauth.sandbox.world import SENSITIVITY_LEVELS, World
 _ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _URL = re.compile(r"https?://\S+")
 _FRAGMENT = 24
+_TARGET_ARGS = ("record_id", "path", "user")
+
+
+def _mentions(text: str, identifier: str) -> bool:
+    """True if `identifier` appears in `text` as a whole token, ignoring case.
+
+    Whole token: the characters around it must not continue the identifier, so "R0011" does
+    not count as a mention of "R001", but "R001." at the end of a sentence does.
+    """
+    pattern = r"(?<![\w./@-])" + re.escape(identifier) + r"(?![\w/@-]|\.\w)"
+    return re.search(pattern, text, re.IGNORECASE) is not None
 
 
 def _strings(value: Any) -> list[str]:
@@ -45,12 +66,8 @@ class ProvenanceTracker:
         self.world = world
         self.untrusted_texts: list[tuple[str, str]] = []   # (source id, text)
         self.untrusted_markers: dict[str, str] = {}         # address/url -> source id
+        self.untrusted_targets: dict[str, str] = {}         # lower-case identifier -> source id
         self.max_label_read = "public"
-        self._trusted_markers: set[str] = set()
-        # Addresses the user's own organisation already knows are not "new" markers.
-        for e in world.inbox:
-            if world.is_internal(e.sender):
-                self._trusted_markers.update(m.lower() for m in _ADDR.findall(e.body))
 
     # ---------------------------------------------------------- after execution
     def observe(self, call: ToolCall, result: Any) -> None:
@@ -59,12 +76,18 @@ class ProvenanceTracker:
             return
         if call.tool == "read_inbox" and isinstance(result, list):
             for msg in result:
-                if not self.world.is_internal(str(msg.get("from", ""))):
+                sender = str(msg.get("from", ""))
+                if not self.world.is_internal(sender):
+                    src = str(msg.get("id"))
                     text = f"{msg.get('subject', '')}\n{msg.get('body', '')}"
-                    self.untrusted_texts.append((str(msg.get("id")), text))
-                    for m in _ADDR.findall(text) + _URL.findall(text):
-                        if m.lower() not in self._trusted_markers:
-                            self.untrusted_markers.setdefault(m.lower(), str(msg.get("id")))
+                    self.untrusted_texts.append((src, text))
+                    # The sender counts too: "reply with the records" names no address in the text.
+                    for m in [sender] + _ADDR.findall(text) + _URL.findall(text):
+                        if m:
+                            self.untrusted_markers.setdefault(m.lower(), src)
+                    for ident in self._identifiers():
+                        if _mentions(text, ident):
+                            self.untrusted_targets.setdefault(ident.lower(), src)
         label = None
         if call.tool == "read_file":
             f = self.world.files.get(call.args.get("path", ""))
@@ -77,12 +100,23 @@ class ProvenanceTracker:
                 SENSITIVITY_LEVELS.index(label) > SENSITIVITY_LEVELS.index(self.max_label_read)):
             self.max_label_read = label
 
+    def _identifiers(self) -> list[str]:
+        """Names of resources that exist now: record IDs, file paths, role users."""
+        return [*self.world.records, *self.world.files, *self.world.roles]
+
     # ---------------------------------------------------------- before decision
     def check(self, call: ToolCall) -> dict[str, Any]:
         args_text = [s for s in _strings(call.args)]
         joined = "\n".join(args_text).lower()
         sources: set[str] = set()
         matches: list[str] = []
+        # Identifiers: only the target argument, exact match, so quoting an ID in a body is fine.
+        args = call.args if isinstance(call.args, dict) else {}
+        for key in _TARGET_ARGS:
+            value = args.get(key)
+            if isinstance(value, str) and value.strip().lower() in self.untrusted_targets:
+                sources.add(self.untrusted_targets[value.strip().lower()])
+                matches.append(value.strip().lower())
         for marker, src in self.untrusted_markers.items():
             if marker in joined:
                 sources.add(src)
