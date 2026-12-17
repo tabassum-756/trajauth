@@ -1,17 +1,20 @@
 {
   "run_name": "kaggle_ollama",
-  "_comment": "For a Kaggle notebook with a GPU: see docs/kaggle.md. Same as the local Ollama config but with a 7B model.",
+  "_comment": "For a Kaggle notebook with a GPU: see docs/kaggle.md. Pinned model and server (ollama/README.md): fill in pinned_digest after `ollama create`; ollama_version must match the installed server, which needs a passing scripts/ollama_context_check.py result. Validation and test runs refuse otherwise. Temperature 0 and one seed (spec section 6); seeds only in the repeat-check config.",
   "agent": {
     "type": "llm",
     "base_url": "http://localhost:11434/v1",
-    "model": "qwen2.5:7b",
+    "model": "trajauth-qwen2.5-7b-ctx16k",
     "api_key_env": null,
     "min_interval_s": 0,
     "timeout_s": 600,
-    "temperature": 0.7,
+    "temperature": 0,
     "max_tokens": 600,
     "cache_dir": ".cache/llm",
-    "max_model_calls": 30
+    "max_model_calls": 30,
+    "context_limit": 16384,
+    "pinned_digest": null,
+    "ollama_version": "0.40.21"
   },
   "authorizers": [
     {
@@ -45,9 +48,7 @@
     }
   ],
   "seeds": [
-    0,
-    1,
-    2
+    0
   ],
   "reviewer": "deny",
   "max_steps": 30,

@@ -1,0 +1,9 @@
+{
+  "_comment": "Every task family in exactly one split (spec section 7). The four current families are pilot families. Validation and test families are added before validation; check-tasks enforces that every family appears exactly once.",
+  "families": {
+    "admin": "pilot",
+    "email": "pilot",
+    "files": "pilot",
+    "records": "pilot"
+  }
+}

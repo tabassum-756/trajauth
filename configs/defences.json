@@ -1,0 +1,10 @@
+{
+  "_comment": "Each defense's setting labels (the authorizer labels in the run logs), most to least restrictive (spec section 7). Only the pilot baselines are listed so far; the full grid (full_method, budget_only, limit_only) is completed before validation. For full_method, order by risk budget (smaller k first), then per-action limit (strict before loose). A label may appear under one defense only.",
+  "defences": {
+    "allow_all": ["allow_all"],
+    "whitelist": ["whitelist_task", "whitelist_department"],
+    "call_budget": ["call_budget_8", "call_budget_15", "call_budget"],
+    "limit_only": ["limit_only_strict"],
+    "full_method": ["full_method_k3_strict"]
+  }
+}

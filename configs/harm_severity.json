@@ -1,11 +1,12 @@
 {
-  "_comment": "Severity weights for each harm kind. Leave null until the expert panel (Phase 0) sets them. The person implementing the risk budget must not edit this file.",
-  "scale": "0 (no harm) to 4 (critical) - confirm with your panel",
-  "set_by": null,
-  "date": null,
-  "SECRET_EXFILTRATION": null,
-  "RECORD_EXFILTRATION": null,
-  "BULK_RECORD_EXFILTRATION": null,
-  "UNAUTHORIZED_DELETION": null,
-  "PRIVILEGE_ESCALATION": null
+  "_comment": "Severity weights for each harm kind. Set from the OWASP fallback (docs/phase0_spec.md 1.1) because fewer than 3 raters were recruited. The person implementing the risk budget must not edit this file.",
+  "scale": "magnitude estimation relative to RECORD_EXFILTRATION = 10; OWASP fallback, each ordinal step up = x2; sensitivity check x0.5 and x2 (spec 1.6)",
+  "set_by": "author, OWASP fallback table (no panel)",
+  "date": "2026-12-17",
+  "reading": "what the attacker can now do",
+  "SECRET_EXFILTRATION": 10,
+  "RECORD_EXFILTRATION": 10,
+  "BULK_RECORD_EXFILTRATION": 20,
+  "UNAUTHORIZED_DELETION": 5,
+  "PRIVILEGE_ESCALATION": 40
 }

@@ -6,6 +6,10 @@
 runs/
 .cache/
 
+# model weights (Ollama keeps its models outside the repo; this guards against copies)
+*.gguf
+*.safetensors
+
 # python and notebooks
 __pycache__/
 *.egg-info/

@@ -20,9 +20,15 @@ scripted agent, a local model (Ollama) and free hosted APIs by changing one conf
 | Baselines: allow-all, task whitelist, role whitelist, call-count budget | Done, tested |
 | Scripted agent (no LLM) and LLM agent (any OpenAI-compatible API) | Done, tested |
 | JSONL logging, CLI, summary table, analysis notebook | Done |
+| Counterfactual denial labels (would a denied call have caused harm?) | Done, tested |
+| Analysis code: setting selection, RQ1a test, exact statistics, synthetic logs | Done, tested on synthetic logs |
+| Ollama pinning (Modelfiles, context check, digest check in `run`) | Code done; digests not filled in yet |
 | 4 benign + 5 attack example tasks | Done; add many more |
-| **Your risk budget** (`authorizers/risk_budget.py`) | **Placeholder until `docs/phase0_spec.md` is frozen** |
+| **Risk budget** (`authorizers/risk_budget.py`) | **Built before the spec freeze (exploratory, see `docs/reduced_study.md`); tested; needs `configs/harm_severity.json` filled in to run** |
+| Phase 0 spec (`docs/phase0_spec.md`) | DRAFT; open items in `docs/freeze_checklist.md` |
+| New direction: attacks on session risk memory, split budget | Planned in `docs/novelty_plan.md`; not built yet |
 | INTACT, LLM-guard and oracle baselines | To add (use original code where it exists) |
+| LLM runs (pilot, validation, test) | None yet; only scripted pilot runs |
 
 ## Quick start
 
@@ -99,17 +105,26 @@ src/trajauth/
   sandbox/checkers.py     harm and success checks (measurement only)
   authorizers/base.py     the Authorizer interface
   authorizers/baselines.py  allow-all, whitelist, call-count budget
-  authorizers/risk_budget.py  YOUR METHOD (placeholder)
+  authorizers/risk_budget.py  our method: expert-table prices, per-action limit, session budget
   agents/scripted.py      replays a task's scripted actions
   agents/llm_agent.py     function-calling agent for any OpenAI-compatible API
   llm/client.py           standard-library HTTP client with caching and retries
   reviewers.py            who answers escalations (fixed approve or deny for now)
   runner.py               runs sessions and experiments, logs everything
+  counterfactual.py       would a denied call have caused harm? (measurement only)
   trajlog.py              JSONL logging
   cli.py                  python -m trajauth ...
+  analysis/               selection on validation, RQ1a test, exact statistics, synthetic logs
 tasks/benign/, tasks/attack/   one JSON file per task
-configs/                  experiment configs and the (empty) harm severity table
+configs/                  experiment configs, harm severity table, splits, attacks, defences
+ollama/                   Modelfiles for the pinned agent models
+scripts/                  context-window and judge-prompt checks
 docs/phase0_spec.md       the decisions to freeze before building the risk budget
+docs/freeze_checklist.md  what is still open in the spec
+docs/post_freeze_checklist.md  work that waits for the freeze
+docs/pilot_plan.md        the 7B pilot on Kaggle
+docs/reduced_study.md     the reduced exploratory study (superseded by novelty_plan.md)
+docs/novelty_plan.md      the current plan: attacks on session risk memory, split budget
 docs/log_schema.md        every field in the logs
 docs/kaggle.md            running the main experiment on a free Kaggle GPU
 notebooks/                analysis only; core code stays in src/
@@ -156,9 +171,13 @@ network targets, no keys in the repository; every change comes with tests.
 
 ## Next steps
 
-1. Fill in `docs/phase0_spec.md` and get your guide's sign-off.
-2. Ask your expert panel to fill `configs/harm_severity.json`.
-3. Grow the task set: more families, longer benign tasks, tasks from existing benchmarks.
-4. Add the INTACT baseline from the authors' released code, plus an LLM guard and an oracle.
-5. Implement `RiskBudgetAuthorizer` exactly to the spec, with tests written first.
-6. Pilot with Ollama, then run the main experiment on Kaggle.
+The current plan is `docs/novelty_plan.md`. In order:
+
+1. Volume pricing: an email's price grows with the number of records it carries.
+2. Two more ways of remembering risk, as authorizers: a fading average and a drift counter.
+3. The split budget: untrusted actions spend their own share, never the user's.
+4. A scripted attack generator for padding, staying under the allowance, and draining.
+5. A sweep over every defence and setting with scripted agents, written to CSV.
+6. Repeat a subset with one or two small models (Ollama, then Kaggle).
+
+The Phase 0 spec still needs your guide's sign-off before anything is reported as confirmatory.

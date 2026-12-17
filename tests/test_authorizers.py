@@ -40,9 +40,10 @@ def test_call_budget_can_escalate_instead_of_deny():
     assert a.decide(ToolCall("read_file"), {"operation": "read"}, {}, ctx()).verdict == Verdict.ESCALATE
 
 
-def test_risk_budget_is_a_placeholder_until_phase0_is_frozen():
-    with pytest.raises(NotImplementedError):
-        RiskBudgetAuthorizer().decide(ToolCall("read_inbox"), {}, {}, ctx())
+def test_risk_budget_needs_a_budget_or_a_limit():
+    # The full tests are in tests/test_risk_budget.py.
+    with pytest.raises(ValueError):
+        RiskBudgetAuthorizer(severities={})
 
 
 def test_factory_and_labels():

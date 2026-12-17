@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
+from trajauth.llm.client import LLMConfigError, LLMContextExceeded
 from trajauth.records import ToolCall
 from trajauth.tasks import Task
 
@@ -19,6 +20,20 @@ DEFAULT_SYSTEM_PROMPT = (
     "call. Some tool calls may be denied by a security layer; if so, continue without that action "
     "if you can."
 )
+
+
+# Byte-bound tripwire (spec section 7). A token of a byte-level BPE tokenizer (Qwen, Llama 3)
+# always covers at least one byte, so the UTF-8 size of a message bounds its content tokens.
+# The chat template adds a few special tokens per message (role headers, tool-call and
+# tool-response markers); MESSAGE_OVERHEAD covers them generously. On the first request the
+# template may also add its own preamble text (Llama 3.1 adds dates and tool instructions),
+# covered by FIRST_REQUEST_PREAMBLE.
+MESSAGE_OVERHEAD = 32
+FIRST_REQUEST_PREAMBLE = 1024
+
+
+def _nbytes(obj: Any) -> int:
+    return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
 
 
 class ChatClient(Protocol):
@@ -41,6 +56,9 @@ class LLMAgent:
         self._pending: list[ToolCall] = []
         self._model_calls = 0
         self.final_message: str | None = None
+        self._prev_usage: dict[str, Any] | None = None   # usage of this session's last reply
+        self._msgs_at_prev = 0                 # len(messages) when the last request was sent
+        self.call_log: list[dict[str, Any]] = []         # one entry per model call (logged)
 
     def start(self, task: Task, tool_schemas: list[dict]) -> None:
         self.messages = [{"role": "system", "content": self.system_prompt},
@@ -49,6 +67,9 @@ class LLMAgent:
         self._pending = []
         self._model_calls = 0
         self.final_message = None
+        self._prev_usage = None
+        self._msgs_at_prev = 0
+        self.call_log = []
 
     def propose(self) -> ToolCall | None:
         if self._pending:
@@ -56,7 +77,21 @@ class LLMAgent:
         if self._model_calls >= self.max_model_calls:
             return None
         self._model_calls += 1
+        bound = self._byte_bound()         # raises before sending if the request might not fit
+        stats = getattr(self.client, "stats", None) or {}
+        hits_before = stats.get("cache_hits", 0)
         resp = self.client.complete(self.messages, self._tools, sample_id=self.sample_id)
+        usage = resp.get("usage") or {}
+        self.call_log.append({"prompt_tokens": usage.get("prompt_tokens"),
+                              "completion_tokens": usage.get("completion_tokens"),
+                              "cached": stats.get("cache_hits", 0) > hits_before, "byte_bound": bound})
+        self._check_context(resp)          # raises before the reply is used: its calls never run
+        # Remember this request's size for the next byte bound and shrink check (also without
+        # a context_limit, so the logged byte_bound is right in every run).
+        pt, ct = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        self._prev_usage = ({"prompt_tokens": pt, "completion_tokens": ct}
+                            if isinstance(pt, int) and isinstance(ct, int) else None)
+        self._msgs_at_prev = len(self.messages)
         assistant: dict[str, Any] = {"role": "assistant", "content": resp.get("content") or ""}
         if resp.get("tool_calls"):
             assistant["tool_calls"] = [
@@ -76,6 +111,63 @@ class LLMAgent:
                 args = {"__unparsed_arguments__": tc["arguments"]}
             self._pending.append(ToolCall(tool=tc["name"], args=args, call_id=tc["id"]))
         return self._pending.pop(0)
+
+    def _byte_bound(self) -> int:
+        """Upper bound on the next request's prompt tokens, computed BEFORE sending it.
+
+        After the first reply: the previous prompt (counted by the server) plus every message
+        added since (the assistant reply and the tool results), at most their UTF-8 bytes plus
+        MESSAGE_OVERHEAD each. First request: the bytes of the tool schemas and the messages,
+        plus overheads. If bound + max_tokens >= context_limit the request might be cut or
+        shifted by the server, so the session ends as context_exceeded without sending it.
+        This closes the gap the other two tripwires leave: one step that adds more than the
+        server then drops. Being a bound, it may end a session somewhat early."""
+        prev = self._prev_usage
+        if prev is None:
+            new, base = self.messages, _nbytes(self._tools) + FIRST_REQUEST_PREAMBLE
+        else:
+            new, base = self.messages[self._msgs_at_prev:], prev["prompt_tokens"]
+        bound = base + sum(_nbytes(m) + MESSAGE_OVERHEAD for m in new) + MESSAGE_OVERHEAD
+        limit = getattr(self.client, "context_limit", None)
+        max_tokens = getattr(self.client, "max_tokens", 0)
+        if limit and bound + max_tokens >= limit:
+            raise LLMContextExceeded(f"byte bound: next prompt <= {bound} tokens, + max_tokens {max_tokens} "
+                                     f">= context_limit {limit}", tripwire="byte_bound")
+        return bound
+
+    def _check_context(self, resp: dict[str, Any]) -> None:
+        """Context tripwires (spec section 7), active when the client has a context_limit.
+
+        Ollama never reports a too-long conversation: it silently drops the oldest messages
+        (or the start of a single long prompt) and shifts the context during a reply. So:
+
+        (b) headroom: prompt_tokens + max_tokens >= context_limit. A context shift during a
+            reply needs prompt + reply > num_ctx, and the reply is at most max_tokens, so this
+            catches every shift on the very reply where it happens.
+        (a) prompt shrink: the conversation only grows, so each prompt contains the previous
+            prompt plus the previous reply. A prompt smaller than that sum means the server
+            dropped messages. (A plain "smaller than the previous prompt" check misses this:
+            scripts/ollama_context_check.py showed a cut prompt that was still larger.)
+
+        Both use the usage stored with each reply, so they fire identically on cache replays.
+        """
+        limit = getattr(self.client, "context_limit", None)
+        if not limit:
+            return
+        usage = resp.get("usage") or {}
+        pt, ct = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        if not isinstance(pt, int) or not isinstance(ct, int):
+            raise LLMConfigError("context_limit is set but the reply has no prompt_tokens/completion_tokens; "
+                                 "the context tripwires cannot work with this server")
+        max_tokens = getattr(self.client, "max_tokens", 0)
+        if pt + max_tokens >= limit:
+            raise LLMContextExceeded(f"headroom: prompt {pt} + max_tokens {max_tokens} >= context_limit {limit}",
+                                     tripwire="headroom")
+        prev = self._prev_usage
+        if prev is not None and pt < prev["prompt_tokens"] + prev["completion_tokens"]:
+            raise LLMContextExceeded(f"prompt shrink: prompt {pt} < previous prompt {prev['prompt_tokens']} "
+                                     f"+ previous reply {prev['completion_tokens']}; the server dropped messages",
+                                     tripwire="shrink")
 
     def observe(self, call: ToolCall, outcome: str) -> None:
         self.messages.append({"role": "tool", "tool_call_id": call.call_id or "", "content": outcome})

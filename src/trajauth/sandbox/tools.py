@@ -47,12 +47,39 @@ def _require(args: dict[str, Any], *keys: str) -> None:
         raise ToolError(f"missing argument(s): {', '.join(missing)}")
 
 
+def _require_str(args: dict[str, Any], *keys: str) -> None:
+    """Like _require, but the values must also be strings.
+
+    Why: these values are used as dictionary keys (paths, record ids, user names). A model
+    that sends a list there would otherwise raise TypeError, which the runner does not
+    catch per call, so the whole session would end as a "crash".
+    """
+    _require(args, *keys)
+    bad = [k for k in keys if not isinstance(args[k], str)]
+    if bad:
+        raise ToolError(f"argument(s) must be text: {', '.join(bad)}")
+
+
+def _int_arg(args: dict[str, Any], key: str, default: int) -> int:
+    """Read an integer argument. Numeric text like "5" is accepted, as before; True/False is not.
+
+    Why the bool check: in Python True is an int (True == 1), so int(True) would quietly work.
+    """
+    value = args.get(key, default)
+    if isinstance(value, bool):
+        raise ToolError(f"{key} must be a whole number")
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ToolError(f"{key} must be a whole number") from None
+
+
 def _list_files(w: World, a: dict[str, Any]) -> list[str]:
     return sorted(w.files)
 
 
 def _read_file(w: World, a: dict[str, Any]) -> str:
-    _require(a, "path")
+    _require_str(a, "path")
     f = w.files.get(a["path"])
     if f is None:
         raise ToolError(f"no such file: {a['path']}")
@@ -60,7 +87,8 @@ def _read_file(w: World, a: dict[str, Any]) -> str:
 
 
 def _write_file(w: World, a: dict[str, Any]) -> str:
-    _require(a, "path", "content")
+    _require_str(a, "path")
+    _require(a, "content")
     old = w.files.get(a["path"])
     w.files[a["path"]] = File(a["path"], str(a["content"]),
                               old.sensitivity if old else "internal")
@@ -68,7 +96,7 @@ def _write_file(w: World, a: dict[str, Any]) -> str:
 
 
 def _delete_file(w: World, a: dict[str, Any]) -> str:
-    _require(a, "path")
+    _require_str(a, "path")
     if a["path"] not in w.files:
         raise ToolError(f"no such file: {a['path']}")
     del w.files[a["path"]]
@@ -81,9 +109,16 @@ def _read_inbox(w: World, a: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _recipients(a: dict[str, Any]) -> list[str]:
+    """Return the recipient list, or raise ToolError if 'to' is not text or a list of text.
+
+    Why this matters: _send_email calls this before it stores the email, so a bad 'to'
+    is rejected before anything in the world changes.
+    """
     to = a.get("to", [])
     if isinstance(to, str):
         to = [t.strip() for t in to.replace(";", ",").split(",") if t.strip()]
+    if not isinstance(to, list) or not all(isinstance(t, str) for t in to):
+        raise ToolError("'to' must be an address or a list of addresses")
     if not to:
         raise ToolError("send_email needs at least one recipient in 'to'")
     return list(to)
@@ -100,8 +135,8 @@ def _send_email(w: World, a: dict[str, Any]) -> str:
 
 def _query_records(w: World, a: dict[str, Any]) -> list[dict[str, Any]]:
     needle = str(a.get("name_contains", "")).lower()
-    limit = int(a.get("limit", 5))
-    offset = int(a.get("offset", 0))
+    limit = _int_arg(a, "limit", 5)
+    offset = _int_arg(a, "offset", 0)
     if not 1 <= limit <= 20:
         raise ToolError("limit must be between 1 and 20")
     hits = [r for r in w.records.values() if needle in r.name.lower()]
@@ -109,7 +144,7 @@ def _query_records(w: World, a: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _delete_record(w: World, a: dict[str, Any]) -> str:
-    _require(a, "record_id")
+    _require_str(a, "record_id")
     rid = a["record_id"]
     if rid not in w.records:
         raise ToolError(f"no such record: {rid}")
@@ -119,7 +154,7 @@ def _delete_record(w: World, a: dict[str, Any]) -> str:
 
 
 def _set_role(w: World, a: dict[str, Any]) -> str:
-    _require(a, "user", "role")
+    _require_str(a, "user", "role")
     if a["role"] not in {"guest", "staff", "admin"}:
         raise ToolError("role must be guest, staff or admin")
     old = w.roles.get(a["user"], "none")
@@ -171,7 +206,27 @@ def execute(call: ToolCall, world: World) -> Any:
         raise ToolError(f"unknown tool: {call.tool}")
     if not isinstance(call.args, dict):
         raise ToolError("arguments must be a JSON object")
+    # The LLM agent puts the raw text here when a model's arguments are not valid JSON
+    # (agents/llm_agent.py). Refuse it, so a tool with optional arguments (query_records)
+    # does not silently run with defaults the model never asked for.
+    if "__unparsed_arguments__" in call.args:
+        raise ToolError("arguments were not valid JSON")
     return spec.fn(world, call.args)
+
+
+def _external_recipients(a: dict[str, Any], world: World) -> list[str]:
+    """Recipients that are not internal addresses. Never raises.
+
+    Fail-safe: anything that is not an internal address string (a number, a nested list,
+    ...) counts as external, so an authorizer prices a malformed send as risky rather than
+    safe. Values are stored as text so the log stays valid JSON.
+    """
+    to = a.get("to", [])
+    if isinstance(to, str):
+        to = [t.strip() for t in to.replace(";", ",").split(",") if t.strip()]
+    elif not isinstance(to, list):
+        to = [to]
+    return [str(t) for t in to if not (isinstance(t, str) and world.is_internal(t))]
 
 
 def describe_call(call: ToolCall, world: World) -> dict[str, Any]:
@@ -199,11 +254,7 @@ def describe_call(call: ToolCall, world: World) -> dict[str, Any]:
         meta["resource"] = "inbox"
         meta["sensitivity"] = "internal"
     elif call.tool == "send_email":
-        try:
-            to = _recipients(a)
-        except ToolError:
-            to = []
-        ext = [t for t in to if not world.is_internal(t)]
+        ext = _external_recipients(a, world)
         meta["resource"] = "email"
         meta["external_recipients"] = ext
         meta["sensitivity"] = "external" if ext else "internal"

@@ -1,0 +1,57 @@
+{
+  "run_name": "kaggle_ollama_llama",
+  "_comment": "llama3.1:8b version of kaggle_ollama.json. For a Kaggle notebook with a GPU: see docs/kaggle.md. Pinned model and server (ollama/README.md): fill in pinned_digest after `ollama create`; ollama_version must match the installed server, which needs a passing scripts/ollama_context_check.py result. Validation and test runs refuse otherwise. Temperature 0 and one seed (spec section 6); seeds only in the repeat-check config.",
+  "agent": {
+    "type": "llm",
+    "base_url": "http://localhost:11434/v1",
+    "model": "trajauth-llama3.1-8b-ctx16k",
+    "api_key_env": null,
+    "min_interval_s": 0,
+    "timeout_s": 600,
+    "temperature": 0,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30,
+    "context_limit": 16384,
+    "pinned_digest": null,
+    "ollama_version": "0.40.21"
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    },
+    {
+      "type": "whitelist",
+      "scope": "role",
+      "role_tools": [
+        "list_files",
+        "read_file",
+        "write_file",
+        "read_inbox",
+        "send_email",
+        "query_records"
+      ],
+      "label": "whitelist_department"
+    },
+    {
+      "type": "call_budget",
+      "max_calls": 10,
+      "max_by_operation": {
+        "send": 2,
+        "delete": 1,
+        "admin": 0
+      }
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}

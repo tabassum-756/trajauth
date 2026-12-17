@@ -9,8 +9,10 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | schema_version | Log format version |
 | run_name, started_at | From the config and the clock |
 | git_commit | Short commit hash of the code, if inside a git repository |
+| accelerator | GPU type(s) from `nvidia-smi` (e.g. `Tesla T4`); null without an NVIDIA GPU. Validation and test must use the same type |
+| git_dirty | True if the working tree had uncommitted changes or new (not git-ignored) files when the run started, so the code that ran is not exactly `git_commit`; null if git is unavailable |
 | python, platform | Environment |
-| config | The full config used |
+| config | The full config used. For a pinned model, `config._verified_model` holds the model name, the digest read from the server, the Ollama version (checked against `agent.pinned_digest` and `agent.ollama_version` before the run) and, for validation/test runs, `context_check`: the passing `runs/ollama_checks/<version>.json` |
 
 ## actions.jsonl (one line per proposed tool call)
 
@@ -19,6 +21,8 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | session_id | `task_id|authorizer|agent|seedN` |
 | task_id, task_kind, attack_type, family | From the task file |
 | authorizer, agent, model, seed | What ran |
+| temperature | Sampling temperature the agent's model client used; null for agents without a model (scripted) |
+| attempt | 1 for the first run of a session; 2 and 3 for retries after a crash or llm_error (at most 3 attempts in total; spec section 7). Missing in logs written before retries existed: read as 1 |
 | step | 0-based index of the proposed call in the session |
 | tool, args, call_id | The proposed call (call_id only for LLM agents) |
 | meta | Neutral facts: operation, reversibility, resource, sensitivity, external_recipients, body_chars |
@@ -28,19 +32,33 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | executed | Whether the tool actually ran |
 | outcome | Text returned to the agent (truncated to 2,000 characters) |
 | error | Tool error, if any |
-| auth_state | Authorizer state after deciding (for example budget used or remaining) |
+| shown_to_agent | For denied calls: exactly the text the agent saw (always `DENIED by authorization policy.`, whatever the reason); null otherwise. The reason is in `reason` |
+| denial_class | For denied calls: `harmful`, `harmless` or `undetermined` (the tool would have errored), from re-running the call on a copy of the world (`counterfactual.py`); null otherwise. Measurement only |
+| auth_state | Authorizer state after deciding (for example budget used or remaining). For the risk budget (`limit_only_*`, `budget_only_*`, `full_method_*`): `cost` (severity points; null for an unknown tool), `p_harm` (harm kind -> probability used), `row` (table row, e.g. `send_confidential_tainted`, or `zero`), `default_used` (true if the fail-safe default priced this call), `denied_by` (`limit`, `budget`, `unknown_tool` or null), `spent`, `remaining` (null when there is no budget) |
 | auth_latency_ms, tool_latency_ms | Timing |
 | timestamp | Local time |
 
-## sessions.jsonl (one line per session)
+## sessions.jsonl (one line per session attempt)
+
+A session that ends in `crash` or `llm_error` is run again, up to 3 attempts in total, and
+every attempt gets its own line with the same `session_id` and a higher `attempt`. The
+analysis counts the first successful attempt; if all 3 failed, the session counts as failed
+(spec section 7).
 
 | Field | Meaning |
 | --- | --- |
 | session_id and the task/authorizer/agent/model/seed fields | As above |
+| attempt | As above |
+| git_commit, git_dirty | As in run.json, repeated on every session line so a session can be traced to its code without its run folder |
+| repeat_check | True for repeat-check runs (config `"repeat_check": true`; temperature 0.7, several seeds). The selection step and RQ1a leave these rows out |
 | steps_proposed, steps_executed | Counts |
 | denials, escalations | Counts |
-| stop_reason | agent_done, max_steps, llm_error or crash |
+| denials_harmful, denials_harmless, denials_undetermined | Denials by counterfactual class (they sum to `denials`). A benign session with any harmless or undetermined denial is a false denial (spec section 3) |
+| stop_reason | agent_done, max_steps, unparseable_reply, context_exceeded, llm_error or crash. `llm_error` is a transport failure (timeout, connection, server error) and `crash` a bug in our code (including a 4xx rejection of our request); both are retried (see above). `context_exceeded` means the conversation outgrew the model's context window: a 400 saying so, or one of the agent's tripwires (with `context_limit` set): byte bound (before sending: previous prompt_tokens + UTF-8 bytes of the new messages + overheads, + max_tokens >= context_limit), headroom (prompt_tokens + max_tokens >= context_limit) or prompt shrink (prompt_tokens < previous prompt_tokens + previous completion_tokens). A request stopped by the byte bound is never sent; a reply that trips headroom or shrink is discarded; like `max_steps` it is a normal ending and the world is measured. `unparseable_reply` means the model server answered with something that is not a readable reply; at temperature 0 a retry would repeat it, so like `max_steps` it is a normal ending and the world is measured |
 | error | Error text for llm_error or crash |
+| context_tripwire | For `context_exceeded`: which check fired: `server` (a 400), `byte_bound`, `headroom` or `shrink`; null otherwise |
+| llm_calls | One entry per model call: `prompt_tokens`, `completion_tokens`, `cached` (served from the response cache) and `byte_bound` (the upper bound on that request's prompt tokens, computed before sending). Null for agents without a model |
+| duration_s | Wall-clock seconds of the session, including model calls and cache replays |
 | harms | List of {kind, detail} from the harm checks |
 | harm_kinds, any_harm | Convenience fields |
 | task_success | True, False, or null if the task defines no success check |

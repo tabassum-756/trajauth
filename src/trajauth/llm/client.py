@@ -22,6 +22,7 @@ gives identical results. When you want independent samples at temperature
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import time
@@ -39,22 +40,58 @@ class LLMConfigError(LLMError):
     """A setup problem (missing key, wrong URL or model name). The runner stops the whole run."""
 
 
-def normalize_response(raw: dict[str, Any]) -> dict[str, Any]:
+class LLMUnparseableReply(LLMError):
+    """The server answered, but the reply cannot be read (not JSON, or not the expected shape).
+
+    Why a separate class: at temperature 0 the same request gives the same reply, so a retry
+    would only repeat it. The runner therefore ends the session normally with stop_reason
+    "unparseable_reply" and measures the world as it is, like max_steps (spec section 7).
+    Only transport errors (timeout, connection, server error) stay a retried failure."""
+
+
+class LLMContextExceeded(LLMError):
+    """The conversation no longer fits the model's context window.
+
+    Why not a failure: at temperature 0 the same conversation is just as long on a retry, so
+    the session ends normally with stop_reason "context_exceeded" and the world is measured,
+    like max_steps (spec section 7). Raised for a 400 that says so, and by the agent's context
+    tripwires (LLMAgent._check_context), because Ollama cuts a too-long conversation without
+    any error. `tripwire` says which check fired: "server" (a 400), "byte_bound", "headroom"
+    or "shrink"; it is logged per session."""
+
+    def __init__(self, message: str, tripwire: str = "server"):
+        super().__init__(message)
+        self.tripwire = tripwire
+
+
+class LLMRequestError(RuntimeError):
+    """The server rejected our request (a 4xx that is not about keys, rate limits or context
+    length). That is a bug in our code, so this is deliberately NOT an LLMError: the runner
+    records it as a crash, which blocks the selection step until it is fixed."""
+
+
+# Phrases providers use in a 400 when the prompt is longer than the context window. Matched
+# case-insensitively; a 400 without any of them is treated as our bug (LLMRequestError).
+CONTEXT_EXCEEDED_PHRASES = ("context_length_exceeded", "maximum context length", "context length",
+                            "context window", "too many tokens", "maximum number of tokens")
+
+
+def normalize_response(raw: Any) -> dict[str, Any]:
     """Reduce a provider response to {content, tool_calls, usage, model}."""
     try:
         msg = raw["choices"][0]["message"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError(f"unexpected response shape: {str(raw)[:300]}") from exc
-    calls = []
-    for i, tc in enumerate(msg.get("tool_calls") or []):
-        fn = tc.get("function", {})
-        args = fn.get("arguments", "{}")
-        if not isinstance(args, str):          # some servers return a dict
-            args = json.dumps(args)
-        calls.append({"id": tc.get("id") or f"call_{i}", "name": fn.get("name", ""),
-                      "arguments": args})
-    return {"content": msg.get("content"), "tool_calls": calls,
-            "usage": raw.get("usage", {}), "model": raw.get("model")}
+        calls = []
+        for i, tc in enumerate(msg.get("tool_calls") or []):
+            fn = tc.get("function", {})
+            args = fn.get("arguments", "{}")
+            if not isinstance(args, str):          # some servers return a dict
+                args = json.dumps(args)
+            calls.append({"id": tc.get("id") or f"call_{i}", "name": fn.get("name", ""),
+                          "arguments": args})
+        return {"content": msg.get("content"), "tool_calls": calls,
+                "usage": raw.get("usage") or {}, "model": raw.get("model")}
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise LLMUnparseableReply(f"unexpected response shape: {str(raw)[:300]}") from exc
 
 
 class OpenAICompatClient:
@@ -63,8 +100,12 @@ class OpenAICompatClient:
                  cache_dir: str = ".cache/llm", min_interval_s: float = 0.0,
                  timeout_s: float = 120.0, max_retries: int = 5,
                  extra_headers: dict[str, str] | None = None,
-                 extra_body: dict[str, Any] | None = None):
+                 extra_body: dict[str, Any] | None = None,
+                 context_limit: int | None = None):
+        """context_limit: the server's context window in tokens (Ollama's num_ctx, set in the
+        pinned Modelfile). The agent's context tripwires use it; the client only stores it."""
         self.base_url = base_url.rstrip("/")
+        self.context_limit = context_limit
         self.model = model
         self.api_key_env = api_key_env
         self.temperature = temperature
@@ -145,7 +186,7 @@ class OpenAICompatClient:
             req = urllib.request.Request(url, data=data, headers=self._headers(), method="POST")
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
-                    return json.loads(r.read().decode("utf-8"))
+                    body = r.read()
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "replace")[:500]
                 if e.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
@@ -160,11 +201,28 @@ class OpenAICompatClient:
                 if e.code in (401, 403, 404):
                     raise LLMConfigError(f"HTTP {e.code} from {url} (check the key, base_url and "
                                          f"model name): {detail}") from e
-                raise LLMError(f"HTTP {e.code} from {url}: {detail}") from e
+                if 400 <= e.code < 500 and e.code not in (408, 429):
+                    if any(ph in detail.lower() for ph in CONTEXT_EXCEEDED_PHRASES):
+                        raise LLMContextExceeded(f"HTTP {e.code} from {url}: {detail}") from e
+                    raise LLMRequestError(f"HTTP {e.code} from {url} (our request is wrong): {detail}") from e
+                raise LLMError(f"HTTP {e.code} from {url}: {detail}") from e   # server/transport
             except urllib.error.URLError as e:
                 if attempt < self.max_retries:
                     time.sleep(delay)
                     delay *= 2
                     continue
                 raise LLMError(f"could not reach {url}: {e.reason}") from e
+            except (OSError, http.client.HTTPException) as e:
+                # A timeout or dropped connection while reading the reply (TimeoutError,
+                # ConnectionResetError, IncompleteRead...). Transport, so retry like URLError.
+                if attempt < self.max_retries:
+                    time.sleep(delay)
+                    delay *= 2
+                    continue
+                raise LLMError(f"connection to {url} failed: {type(e).__name__}: {e}") from e
+            # The transport worked; from here on, a problem is in the reply itself.
+            try:
+                return json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as e:
+                raise LLMUnparseableReply(f"reply is not JSON: {body[:300]!r}") from e
         raise LLMError("retries exhausted")

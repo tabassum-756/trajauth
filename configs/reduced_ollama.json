@@ -1,0 +1,53 @@
+{
+  "run_name": "reduced_ollama",
+  "_comment": "Reduced study (docs/reduced_study.md): one model, temperature 0, one seed, five defences with one fixed setting each. Exploratory. Commit this file and docs/reduced_study.md before the first real run. The risk-budget entries refuse to start until configs/harm_severity.json is filled in. Agent block copied from kaggle_ollama.json (see docs/kaggle.md for pinning).",
+  "agent": {
+    "type": "llm",
+    "base_url": "http://localhost:11434/v1",
+    "model": "trajauth-qwen2.5-7b-ctx16k",
+    "api_key_env": null,
+    "min_interval_s": 0,
+    "timeout_s": 600,
+    "temperature": 0,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30,
+    "context_limit": 16384,
+    "pinned_digest": null,
+    "ollama_version": "0.40.21"
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    },
+    {
+      "type": "call_budget",
+      "max_calls": 10,
+      "max_by_operation": {
+        "send": 2,
+        "delete": 1,
+        "admin": 0
+      }
+    },
+    {
+      "type": "whitelist",
+      "scope": "task"
+    },
+    {
+      "type": "risk_budget",
+      "limit": "strict"
+    },
+    {
+      "type": "risk_budget",
+      "budget_k": 3,
+      "limit": "strict"
+    }
+  ],
+  "seeds": [
+    0
+  ],
+  "reviewer": "deny",
+  "max_steps": 30,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks"
+}
