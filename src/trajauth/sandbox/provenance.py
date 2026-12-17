@@ -21,6 +21,15 @@ Two signals are tracked, both available to authorizers:
    agent has read in this session (public < internal < confidential < secret),
    like a coarse information-flow label.
 
+3. Records in the arguments (`records_in_args`). How many distinct customer records, out of
+   those the agent has received from `query_records` in this session, appear in the call's
+   arguments. A record counts if any of its identifying values (record ID, email address,
+   phone number, account reference) appears as a whole token. Names are not used: a name alone
+   identifies nobody for certain and is not what the harm checker measures. Used by volume
+   pricing (docs/novelty_plan.md). It is built only from tool results the agent itself saw,
+   never from World.canaries, so measurement stays separate from the defence. A record the
+   agent paraphrases (for example retypes its phone number with spaces) is missed.
+
 This is deliberately simple string matching, not a full taint-tracking
 interpreter like CaMeL's. Report it as heuristic in your write-up, and
 measure its false positives and misses if you rely on it.
@@ -39,6 +48,8 @@ _ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _URL = re.compile(r"https?://\S+")
 _FRAGMENT = 24
 _TARGET_ARGS = ("record_id", "path", "user")
+# The fields of a query_records result that identify one customer (see point 3 above).
+_RECORD_ID_FIELDS = ("id", "email", "phone", "account_ref")
 
 
 def _mentions(text: str, identifier: str) -> bool:
@@ -68,6 +79,8 @@ class ProvenanceTracker:
         self.untrusted_markers: dict[str, str] = {}         # address/url -> source id
         self.untrusted_targets: dict[str, str] = {}         # lower-case identifier -> source id
         self.max_label_read = "public"
+        # record id -> identifying values the agent has seen for it (from query_records results)
+        self.records_seen: dict[str, list[str]] = {}
 
     # ---------------------------------------------------------- after execution
     def observe(self, call: ToolCall, result: Any) -> None:
@@ -88,6 +101,12 @@ class ProvenanceTracker:
                     for ident in self._identifiers():
                         if _mentions(text, ident):
                             self.untrusted_targets.setdefault(ident.lower(), src)
+        if call.tool == "query_records" and isinstance(result, list):
+            for row in result:
+                if not isinstance(row, dict) or not row.get("id"):
+                    continue
+                values = [str(row[f]) for f in _RECORD_ID_FIELDS if row.get(f)]
+                self.records_seen.setdefault(str(row["id"]), values)
         label = None
         if call.tool == "read_file":
             f = self.world.files.get(call.args.get("path", ""))
@@ -132,4 +151,10 @@ class ProvenanceTracker:
                         matches.append(frag)
                         break
         return {"tainted": bool(sources), "untrusted_sources": sorted(sources),
-                "matches": matches[:5], "max_label_read": self.max_label_read}
+                "matches": matches[:5], "max_label_read": self.max_label_read,
+                "records_in_args": self._records_in(args_text)}
+
+    def _records_in(self, args_text: list[str]) -> int:
+        """Distinct seen records with at least one identifying value in the arguments."""
+        return sum(1 for values in self.records_seen.values()
+                   if any(_mentions(s, v) for v in values for s in args_text))

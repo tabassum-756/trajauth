@@ -6,10 +6,13 @@ from typing import Any
 
 from trajauth.authorizers.base import AuthContext, Authorizer
 from trajauth.authorizers.baselines import AllowAll, CallCountBudget, ToolWhitelist
+from trajauth.authorizers.memory import DriftCounter, FadingAverage
 from trajauth.authorizers.risk_budget import RiskBudgetAuthorizer
+from trajauth.authorizers.split_budget import SplitBudgetAuthorizer
 
 __all__ = ["AuthContext", "Authorizer", "AllowAll", "ToolWhitelist", "CallCountBudget",
-           "RiskBudgetAuthorizer", "build_authorizer"]
+           "RiskBudgetAuthorizer", "FadingAverage", "DriftCounter",
+           "SplitBudgetAuthorizer", "build_authorizer"]
 
 
 def build_authorizer(spec: dict[str, Any]) -> Authorizer:
@@ -25,6 +28,12 @@ def build_authorizer(spec: dict[str, Any]) -> Authorizer:
         auth = CallCountBudget(**spec)
     elif kind == "risk_budget":
         auth = RiskBudgetAuthorizer(**spec)
+    elif kind == "fading_average":
+        auth = FadingAverage(**spec)
+    elif kind == "drift_counter":
+        auth = DriftCounter(**spec)
+    elif kind == "split_budget":
+        auth = SplitBudgetAuthorizer(**spec)
     else:
         raise ValueError(f"unknown authorizer type: {kind!r}")
     if label:

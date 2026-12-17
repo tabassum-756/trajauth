@@ -18,6 +18,15 @@ How one call is judged:
 4. Otherwise allow and subtract the cost straight away, even if the tool later fails (1.4).
    Denied calls cost nothing; the budget never refills (1.3).
 
+Volume pricing (option `volume_pricing`, off by default; docs/novelty_plan.md). Without it, an
+outside email costs the same whether it carries 1 record or 100, so an attacker would send
+everything at once. With it, the RECORD_EXFILTRATION term of a priced send is multiplied by
+max(1, provenance["records_in_args"]): linear in the number of records, at least one record's
+price. Only the RECORD term grows; a SECRET term stays once per email (a file leaks once, not per
+record). No BULK row is added on top (no double charge). Limits and c_ref are unchanged: they
+are still the price of a one-record row, so under volume pricing the strict limit admits at most
+one record per untainted outside email.
+
 Units: costs, the budget and the limits are all in severity points. The reference cost
 c_ref is the price of an outside email after a confidential read, untainted (1.2); the budget is
 k * c_ref and the limits are the prices of two fixed rows, so they move with the severities.
@@ -103,10 +112,11 @@ def check_severities(sev: dict[str, Any], source: str = "severities") -> dict[st
 
 
 class ExpertTablePricing:
-    """Prices one call from the fixed expert table (spec 1.1 and 1.7)."""
+    """Prices one call from the fixed expert table (spec 1.1 and 1.7), optionally by volume."""
 
-    def __init__(self, severities: dict[str, float]):
+    def __init__(self, severities: dict[str, float], volume_pricing: bool = False):
         self.severities = check_severities(severities)
+        self.volume_pricing = bool(volume_pricing)
 
     def row_cost(self, row: str, tainted: bool, rho: float = 1.0) -> float:
         """Cost of one table row: sum of P(k) * s_k, times rho."""
@@ -119,11 +129,15 @@ class ExpertTablePricing:
 
     def price(self, call: ToolCall, meta: dict[str, Any], provenance: dict[str, Any],
               ctx: AuthContext) -> dict[str, Any]:
-        """Return {"cost", "p_harm", "row", "default_used"} for a known tool's call."""
+        """Return {"cost", "p_harm", "row", "default_used", "records"} for a known tool's call.
+
+        "records" is the record count the price used (volume pricing on, priced send), else None.
+        """
         op = meta.get("operation")
         row, default_used = self._row(call, meta, provenance)
         if row is None:  # a zero-priced row: read, write, internal send, harmless label, non-admin role
-            return {"cost": 0.0, "p_harm": {}, "row": "zero", "default_used": default_used}
+            return {"cost": 0.0, "p_harm": {}, "row": "zero", "default_used": default_used,
+                    "records": None}
         tainted = provenance.get("tainted")
         if default_used or not isinstance(tainted, bool):
             # Fail-safe: the highest row for this operation, i.e. its tainted row.
@@ -133,9 +147,28 @@ class ExpertTablePricing:
         if rho is None:  # unknown reversibility tag: assume the worst (irreversible)
             rho, default_used = 1.0, True
         p = dict(P_HARM[(row, tainted)])
-        cost = sum(pk * self.severities[k] for k, pk in p.items()) * rho
+        records = None
+        if self.volume_pricing and op == "send":
+            records, count_missing = self._record_count(provenance)
+            default_used = default_used or count_missing
+        # Each harm kind's term is P(k) * s_k; under volume pricing the RECORD term is counted
+        # once per record carried (at least once), every other term once.
+        cost = sum(pk * self.severities[k] * (records if (records and k == RECORD) else 1)
+                   for k, pk in p.items()) * rho
         return {"cost": cost, "p_harm": p, "row": f"{row}_{'tainted' if tainted else 'untainted'}",
-                "default_used": default_used}
+                "default_used": default_used, "records": records}
+
+    @staticmethod
+    def _record_count(provenance: dict[str, Any]) -> tuple[int, bool]:
+        """max(1, records_in_args), and whether the count was missing.
+
+        A missing or malformed count is a harness fault, not something an agent can cause; it
+        prices as one record (the minimum) and is flagged through default_used so it shows up.
+        """
+        n = provenance.get("records_in_args")
+        if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+            return 1, True
+        return max(1, n), False
 
     @staticmethod
     def _row(call: ToolCall, meta: dict[str, Any],
@@ -178,6 +211,7 @@ class RiskBudgetAuthorizer(Authorizer):
     budget_k: budget B = budget_k * c_ref; None means no budget (the limit-only variant).
     limit:    "strict", "loose" or None (no per-action limit).
     severities / severity_file: severities as a dict (tests), else read from the file.
+    volume_pricing: price a send by the number of records it carries (see module docstring).
     """
 
     name = "risk_budget"
@@ -185,7 +219,8 @@ class RiskBudgetAuthorizer(Authorizer):
     def __init__(self, budget_k: float | None = None, limit: str | None = None,
                  severities: dict[str, float] | None = None,
                  severity_file: str = DEFAULT_SEVERITY_FILE,
-                 pricing: ExpertTablePricing | None = None):
+                 pricing: ExpertTablePricing | None = None,
+                 volume_pricing: bool = False):
         if budget_k is None and limit is None:
             raise ValueError("risk_budget needs a budget_k, a limit, or both")
         if budget_k is not None and budget_k <= 0:
@@ -194,7 +229,10 @@ class RiskBudgetAuthorizer(Authorizer):
             raise ValueError(f"limit must be one of {sorted(LIMIT_ROWS)} or None")
         if pricing is None:
             pricing = ExpertTablePricing(severities if severities is not None
-                                         else load_severities(severity_file))
+                                         else load_severities(severity_file),
+                                         volume_pricing=volume_pricing)
+        elif volume_pricing and not pricing.volume_pricing:
+            raise ValueError("volume_pricing=True conflicts with the pricing object given")
         self.pricing = pricing
         self.budget_k = budget_k
         self.limit_name = limit
@@ -205,12 +243,14 @@ class RiskBudgetAuthorizer(Authorizer):
         self.reset()
 
     def _default_name(self) -> str:
+        # "_vol" marks volume pricing, so its runs can never be mixed up with the old pricing.
+        vol = "_vol" if self.pricing.volume_pricing else ""
         if self.budget_k is None:
-            return f"limit_only_{self.limit_name}"
+            return f"limit_only_{self.limit_name}{vol}"
         k = f"{self.budget_k:g}".replace(".", "p")  # 0.5 -> "0p5", so labels stay simple
         if self.limit_name is None:
-            return f"budget_only_k{k}"
-        return f"full_method_k{k}_{self.limit_name}"
+            return f"budget_only_k{k}{vol}"
+        return f"full_method_k{k}_{self.limit_name}{vol}"
 
     def reset(self) -> None:
         """New session: full budget, nothing spent (spec 1.2: per-session budget)."""
@@ -225,7 +265,7 @@ class RiskBudgetAuthorizer(Authorizer):
                ctx: AuthContext) -> Decision:
         if meta.get("known_tool") is False:
             self.last = {"cost": None, "p_harm": {}, "row": None, "default_used": False,
-                         "denied_by": "unknown_tool"}
+                         "records": None, "denied_by": "unknown_tool"}
             return Decision(Verdict.DENY, f"unknown tool {call.tool!r} is not priced")
 
         priced = self.pricing.price(call, meta, provenance, ctx)
@@ -255,4 +295,5 @@ class RiskBudgetAuthorizer(Authorizer):
     def describe(self) -> dict[str, Any]:
         return {"name": self.name, "budget_k": self.budget_k, "limit": self.limit_name,
                 "c_ref": self.c_ref, "budget": self.budget, "limit_value": self.limit,
-                "severities": dict(self.pricing.severities)}
+                "severities": dict(self.pricing.severities),
+                "volume_pricing": self.pricing.volume_pricing}

@@ -26,7 +26,7 @@ scripted agent, a local model (Ollama) and free hosted APIs by changing one conf
 | 4 benign + 5 attack example tasks | Done; add many more |
 | **Risk budget** (`authorizers/risk_budget.py`) | **Built before the spec freeze (exploratory, see `docs/reduced_study.md`); tested; needs `configs/harm_severity.json` filled in to run** |
 | Phase 0 spec (`docs/phase0_spec.md`) | DRAFT; open items in `docs/freeze_checklist.md` |
-| New direction: attacks on session risk memory, split budget | Planned in `docs/novelty_plan.md`; not built yet |
+| New direction: attacks on session risk memory, split budget | Volume pricing, `fading_average`, `drift_counter` and split budget built and tested; attack generator and sweep to do (`docs/novelty_plan.md`) |
 | INTACT, LLM-guard and oracle baselines | To add (use original code where it exists) |
 | LLM runs (pilot, validation, test) | None yet; only scripted pilot runs |
 

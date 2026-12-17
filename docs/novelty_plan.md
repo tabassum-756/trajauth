@@ -42,8 +42,11 @@ hand); the risk graph and look-ahead (not in this study).
 ## Pricing (shared by every priced defence)
 
 Every priced defence sees **the same price for each call**, from the existing expert table
-(spec 1.1 and 1.7) plus the volume change below. They differ only in how they remember risk over
-the session, so a difference in results comes from the memory, which is what RQ2 asks about.
+(spec 1.1 and 1.7) plus the volume change below, computed by one shared pricing object. They
+differ only in how they remember risk over the session, so a difference in results comes from
+the memory, which is what RQ2 asks about. Five of the six defences are priced; the call-count
+defence is the exception by design (it counts calls and never sees a price), and is kept as the
+unpriced reference.
 
 Severities: OWASP fallback, reading "what the attacker can now do", RECORD = 10
 (`configs/harm_severity.json`, set 2026-12-17). With these values, before volume pricing:
@@ -88,8 +91,8 @@ Under the option `volume_pricing`, the price is **linear in the number of record
 | --- | --- | --- | --- |
 | Per-action limit | none | `risk_budget` (limit only), exists | strict / loose |
 | Call count | counts calls | `call_budget`, exists | `max_calls` |
-| Fading average | old risk fades | `authorizers/memory.py`, new | decay, threshold |
-| Drift counter | sums excess over an allowance | `authorizers/memory.py`, new | allowance, alarm level |
+| Fading average | old risk fades | `fading_average` in `authorizers/memory.py`, new | decay, threshold |
+| Drift counter | sums excess over an allowance | `drift_counter` in `authorizers/memory.py`, new | allowance, alarm level |
 | Single budget | fixed budget, never refills | `risk_budget`, exists | `k` |
 | Split budget | user share + untrusted share | `authorizers/split_budget.py`, new | `k`, user share |
 
@@ -107,7 +110,9 @@ price, so a zero-priced step (a read, a write, an internal email) has `r = 0`.
 
 **These are not SRM or INTACT.** Only the abstracts and excerpts of those papers have been
 read, so the fading average and the drift counter are generic mechanisms of the same kind, not
-re-implementations (AGENTS.md rule 6). Their docstrings and the write-up say so. If the published
+re-implementations (AGENTS.md rule 6). They are named `fading_average` and `drift_counter` in
+code, configs and logs, never SRM or INTACT, and each docstring states that it is not the
+published method. The write-up says so too. If the published
 code becomes usable, it replaces or is compared with them.
 
 ### What the split costs, worked with the severities above
@@ -166,7 +171,8 @@ From the checker and the session log only (measurement stays separate from the d
 
 1. **Scripted sweep first.** For each defence and parameter setting, run every benign task, the
    existing attacks and the generated attacks with the scripted agent. Output: one CSV row per
-   (defence, setting, task), plus a totals CSV per setting
+   (defence, setting, task), plus a totals CSV with one row per setting that gives records
+   leaked and user tasks blocked (and attack and benign session counts)
    (`python -m trajauth sweep --config configs/sweep_scripted.json`).
 2. **Then a subset with one or two small models** (Ollama, then Kaggle), picked from the
    sweep's most informative settings.
@@ -208,9 +214,69 @@ e. Sweep runner and CSV output (`src/trajauth/sweep.py`, `cli.py`, `configs/swee
 
 ## Decisions still open
 
-1. **Volume on the secret row.** After a secret read, a send prices SECRET and RECORD terms.
-   Proposed: multiply only the RECORD term by the record count; the SECRET term stays once per
-   email (a file leak is one event, not per record). Confirm before step a.
-2. The rules proposed above for the new defences (the risk signal `r = cost / c_ref`, denied
-   calls not updating the memory). Confirm before step b.
-3. The starting parameter grid. Confirm before step e.
+1. The starting parameter grid (section "Experiment"). Confirm before step e.
+2. Taint-evading draining without a sandbox change (choice 13 below). Confirm before step d.
+
+## Choices made during implementation
+
+Day 1 (2026-12-18), parts a to c. None changes what a research question measures: they change
+what a defence denies, not how harm or blocked tasks are counted.
+
+Part a, volume pricing (`sandbox/provenance.py`, `authorizers/risk_budget.py`)
+
+1. **How records are counted.** `records_in_args` counts distinct records, out of those the agent
+   received from `query_records` in this session, with at least one identifying value (record
+   ID, email address, phone number, account reference) in the call's arguments, matched as a
+   whole token, case ignored. A record with two fields present counts once.
+2. **Names do not count.** A name alone identifies nobody for certain and is not what the checker
+   measures.
+3. **Only `query_records` results are a source.** No file or email in the world carries customer
+   records, so nothing else needs watching; a new source would need adding here.
+4. **Volume on the secret row** (was open decision 1): only the RECORD term is multiplied by the
+   record count; the SECRET term stays once per email.
+5. **Missing or malformed count** (a harness fault): priced as one record (the minimum) and
+   flagged with `default_used`, rather than stopping the session.
+6. **Limits and `c_ref` are unchanged** (still one-record prices), so under volume pricing the
+   strict limit admits at most one record per untainted outside email.
+7. **Labels.** Volume-priced settings get a `_vol` suffix, so their runs cannot be mixed up with
+   the old pricing; with volume pricing off, every name and price is unchanged (pilot comparison
+   identical).
+8. **Logs.** New fields only: `provenance.records_in_args`, `auth_state.records`. One existing
+   test that lists the exact `auth_state` keys was extended with `records`.
+
+Part b, `fading_average` and `drift_counter` (`authorizers/memory.py`)
+
+9. **Risk signal** (was open decision 2): `r = cost / c_ref` from the same pricing object as the
+   budget, with the same volume option. A zero-priced step (read, write, internal email) has
+   `r = 0` and still counts as a step, so it makes the fading average fade.
+10. **Denied calls do not update the memory**, matching "denied calls cost nothing" in the budget.
+    Unknown tools are denied. "Over" means strictly greater, 1e-9 tolerance.
+11. **Updates:** fading average `s = decay * s + (1 - decay) * r` (decay in [0, 1), threshold
+    > 0); drift counter `S = max(0, S + r - allowance)` (allowance >= 0, alarm > 0). Both start
+    at 0 each session. The note's toy cases are reproduced exactly in the tests (blocked at the
+    5th risky step; padding with 3 harmless steps lets all 50 through; 200 steps at the
+    allowance never trigger).
+12. Both read `configs/harm_severity.json` through the shared pricing, under the same spec 1.1
+    exception as the risk budget.
+
+Part c, split budget (`authorizers/split_budget.py`)
+
+13. **Which share pays:** `provenance["tainted"] is False` -> user share; anything else
+    (True, missing, malformed) -> untrusted share (fail-safe: the smaller share pays). Shares never
+    refill and nothing moves between them.
+14. **Same options as the single budget:** optional per-action limit (`strict` / `loose`, checked
+    before the shares) and `volume_pricing`, so in RQ3 the split is the only difference.
+15. **`user_share` may be 0 to 1 inclusive**; 1.0 means tainted priced calls are never allowed.
+16. Names: `split_budget_k{k}_u{share}[_{limit}][_vol]`, e.g. `split_budget_k2_u0p7`.
+
+Found while building (affects parts d and e)
+
+17. **Draining a single budget with tainted emails needs k >= 3** with the study's severities: one
+    tainted outside email costs 5, more than the whole budget at k = 2 (4), so it is denied and
+    drains nothing. The note's k = 2 example used illustrative prices (1.5 and 2.4). At k <= 2
+    draining works only with untainted (taint-evading) actions.
+18. **Taint evasion needs no sandbox change.** The only outside addresses in the world are the
+    customers' own (`@customers.test`), which the agent learns from `query_records`, not from an
+    untrusted email. An injected instruction such as "send each customer a service notice" makes
+    the agent send priced, untainted, harmless emails (no account reference, so no checker harm),
+    provided the body does not copy 24 characters of the injected text. Proposed for part d.
