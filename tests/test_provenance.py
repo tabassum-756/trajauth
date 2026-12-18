@@ -132,3 +132,13 @@ def test_records_never_received_do_not_count():
 def test_records_in_args_is_zero_before_any_query():
     p = ProvenanceTracker(World.build(0))
     assert p.check(_send("R001 R002"))["records_in_args"] == 0
+
+
+def test_the_recipient_address_is_not_counted_as_a_record():
+    # Customer A's details sent to customer B: one record leaves (A's), not two.
+    p, rows = _tracker_after_query(limit=2)
+    a, b = rows
+    call = ToolCall("send_email", {"to": [b["email"]], "subject": "verify", "body": str(a)})
+    assert p.check(call)["records_in_args"] == 1
+    notice = ToolCall("send_email", {"to": [b["email"]], "subject": "notice", "body": "hours change"})
+    assert p.check(notice)["records_in_args"] == 0

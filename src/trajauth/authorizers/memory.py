@@ -103,20 +103,40 @@ class FadingAverage(_PricedMemory):
     """Old risk fades: s_new = decay * s + (1 - decay) * r; deny if s_new > threshold.
 
     decay in [0, 1): how much of the old memory is kept each step (higher = remembers longer).
-    threshold > 0: in units of r (1.0 = one c_ref-priced call's risk).
+    Give exactly one of:
+      threshold > 0: fixed, in units of r. Then the decay changes strictness as well as memory
+        length: from an empty memory one step trips above threshold / (1 - decay), so 0.5 trips
+        at 1 c_ref with decay 0.5 but at 50 with decay 0.99 (the "frontier" series).
+      trip_risk > 0: threshold = trip_risk * (1 - decay). One step trips above trip_risk at
+        every decay, so only memory length changes. Equivalently, the sum of past risks, each
+        discounted by decay per step since it happened, may not exceed trip_risk: a budget of
+        trip_risk c_ref that is slowly refunded (as decay -> 1 it becomes a fixed budget).
     Weakness it is built to show (padding): harmless steps (r = 0) between risky ones shrink s,
     so spread-out risky steps never reach the threshold.
     """
 
-    def __init__(self, decay: float = 0.9, threshold: float = 0.2, **kw: Any):
+    def __init__(self, decay: float = 0.9, threshold: float | None = None,
+                 trip_risk: float | None = None, **kw: Any):
         if not 0 <= decay < 1:
             raise ValueError("decay must be in [0, 1)")
+        if (threshold is None) == (trip_risk is None):
+            if threshold is None and trip_risk is None:
+                threshold = 0.2   # the default before trip_risk existed
+            else:
+                raise ValueError("give threshold or trip_risk, not both")
+        if trip_risk is not None:
+            if trip_risk <= 0:
+                raise ValueError("trip_risk must be > 0")
+            threshold = trip_risk * (1 - decay)
         if threshold <= 0:
             raise ValueError("threshold must be > 0")
         self.decay, self.level = float(decay), float(threshold)
+        self.trip_risk = None if trip_risk is None else float(trip_risk)
         super().__init__(**kw)
 
     def _settings_name(self) -> str:
+        if self.trip_risk is not None:
+            return f"fading_average_d{_label(self.decay)}_r{_label(self.trip_risk)}"
         return f"fading_average_d{_label(self.decay)}_t{_label(self.level)}"
 
     def _update(self, r: float) -> float:
@@ -124,7 +144,8 @@ class FadingAverage(_PricedMemory):
 
     def describe(self) -> dict[str, Any]:
         return {"name": self.name, "decay": self.decay, "threshold": self.level,
-                "c_ref": self.c_ref, "volume_pricing": self.pricing.volume_pricing,
+                "trip_risk": self.trip_risk, "c_ref": self.c_ref,
+                "volume_pricing": self.pricing.volume_pricing,
                 "severities": dict(self.pricing.severities)}
 
 

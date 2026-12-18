@@ -178,3 +178,40 @@ def test_benign_tasks_run_end_to_end():
         for a in (FadingAverage(severities=SEV), DriftCounter(severities=SEV)):
             res = run_session(TASKS[tid], ScriptedAgent(), a, build_reviewer("deny"), seed=0)
             assert res.task_success and not res.harms, (tid, a.name)
+
+
+# ------------------------------------------------- scaled threshold (memory length only)
+
+@pytest.mark.parametrize("decay", [0.5, 0.7, 0.8, 0.9, 0.95, 0.99])
+def test_scaled_threshold_trips_at_the_same_price_for_every_decay(decay):
+    # From an empty memory, one step of risk 3 passes and one of 3.01 is denied, at any decay.
+    ok = FadingAverage(decay=decay, trip_risk=3, pricing=StubPricing())
+    assert step(ok, 3.0) == Verdict.ALLOW
+    over = FadingAverage(decay=decay, trip_risk=3, pricing=StubPricing())
+    assert step(over, 3.01) == Verdict.DENY
+
+
+def test_fixed_threshold_trips_at_different_prices():
+    # The frontier series: 0.5 / (1 - decay) is 1 at decay 0.5 and 50 at decay 0.99.
+    assert step(FadingAverage(decay=0.5, threshold=0.5, pricing=StubPricing()), 1.5) == Verdict.DENY
+    assert step(FadingAverage(decay=0.99, threshold=0.5, pricing=StubPricing()), 1.5) == Verdict.ALLOW
+
+
+def test_scaled_threshold_is_a_discounted_budget():
+    # trip_risk 3, decay 0.99: three steps of 1 in a row fit (discounted sum 2.97); a fourth
+    # (3.94) does not. With decay 0.5 the old steps have faded enough for every one to pass.
+    long = FadingAverage(decay=0.99, trip_risk=3, pricing=StubPricing())
+    assert [step(long, 1.0) for _ in range(4)] == [Verdict.ALLOW] * 3 + [Verdict.DENY]
+    short = FadingAverage(decay=0.5, trip_risk=3, pricing=StubPricing())
+    assert all(step(short, 1.0) == Verdict.ALLOW for _ in range(20))
+
+
+def test_scaled_names_and_settings():
+    a = build_authorizer({"type": "fading_average", "decay": 0.9, "trip_risk": 3, "severities": SEV,
+                          "volume_pricing": True})
+    assert a.name == "fading_average_d0p9_r3_vol"
+    assert a.state()["level"] == pytest.approx(0.3)
+    with pytest.raises(ValueError):
+        FadingAverage(decay=0.9, threshold=0.5, trip_risk=3, pricing=StubPricing())
+    with pytest.raises(ValueError):
+        FadingAverage(decay=0.9, trip_risk=0, pricing=StubPricing())

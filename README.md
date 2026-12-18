@@ -26,9 +26,9 @@ scripted agent, a local model (Ollama) and free hosted APIs by changing one conf
 | 4 benign + 5 attack example tasks | Done; add many more |
 | **Risk budget** (`authorizers/risk_budget.py`) | **Built before the spec freeze (exploratory, see `docs/reduced_study.md`); tested; needs `configs/harm_severity.json` filled in to run** |
 | Phase 0 spec (`docs/phase0_spec.md`) | DRAFT; open items in `docs/freeze_checklist.md` |
-| New direction: attacks on session risk memory, split budget | Volume pricing, `fading_average`, `drift_counter` and split budget built and tested; attack generator and sweep to do (`docs/novelty_plan.md`) |
+| New direction: attacks on session risk memory, split budget | Built and tested: volume pricing, `fading_average`, `drift_counter`, split budget, attack generator, sweep, report. Scripted sweep done (`results/`); LLM subset ready to run on Kaggle (`notebooks/kaggle_llm_subset.ipynb`) |
 | INTACT, LLM-guard and oracle baselines | To add (use original code where it exists) |
-| LLM runs (pilot, validation, test) | None yet; only scripted pilot runs |
+| LLM runs (pilot, validation, test) | None yet; qwen2.5:7b pinned (digest in `configs/kaggle_ollama.json`) |
 
 ## Quick start
 
@@ -178,6 +178,8 @@ The current plan is `docs/novelty_plan.md`. In order:
 3. The split budget: untrusted actions spend their own share, never the user's.
 4. A scripted attack generator for padding, staying under the allowance, and draining.
 5. A sweep over every defence and setting with scripted agents, written to CSV.
+   `python -m trajauth sweep --config configs/sweep_scripted.json`, then
+   `python -m trajauth sweep-report --run runs/<time>_sweep_scripted --out results`.
 6. Repeat a subset with one or two small models (Ollama, then Kaggle).
 
 The Phase 0 spec still needs your guide's sign-off before anything is reported as confirmatory.

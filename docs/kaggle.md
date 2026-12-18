@@ -86,3 +86,11 @@ GPU hours = sessions x steps per session x seconds per step / 3600
 
 Split large runs across several sessions; the response cache means a restarted run skips
 everything already done.
+
+## LLM subset of the risk-memory study (one server)
+
+`notebooks/kaggle_llm_subset.ipynb` runs `configs/kaggle_llm_subset.json` (217 sessions,
+qwen2.5:7b only, one Ollama server on GPU 0) end to end: clone, install Ollama 0.40.21, create the
+pinned model from the committed Modelfile, refuse on a different version or digest, build
+`tasks_subset/` with `python -m trajauth gen-attacks --subset`, run, and zip `runs/` and
+`.cache/llm/` for download. It does not need the judge's second server.

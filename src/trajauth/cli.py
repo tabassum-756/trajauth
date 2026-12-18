@@ -7,6 +7,9 @@
     python -m trajauth synthetic --out <folder> [--null]
     python -m trajauth select --runs <run-folder>... --max-fdr X --attacks a|all --out <file>
     python -m trajauth analyse --runs <run-folder>... --selected <file> --out <folder>
+    python -m trajauth gen-attacks --out <folder>
+    python -m trajauth sweep --config configs/sweep_scripted.json [--dry-run]
+    python -m trajauth sweep-report --run runs/<time>_sweep_scripted --out results
 """
 
 from __future__ import annotations
@@ -15,11 +18,13 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from trajauth.agents.llm_agent import DEFAULT_SYSTEM_PROMPT, LLMAgent
+from trajauth import attackgen, sweep
 from trajauth.agents.scripted import ScriptedAgent
 from trajauth.analysis import metadata, primary, selection, sessions, synthetic
 from trajauth.authorizers import AllowAll, build_authorizer
@@ -349,6 +354,59 @@ def cmd_analyse(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gen_attacks(args: argparse.Namespace) -> int:
+    """Write the generated tasks as JSON, for runs with a real model (attackgen.py)."""
+    if args.subset:
+        paths = attackgen.write_subset(args.out, args.tasks)
+        print(f"wrote {len(paths)} tasks (pilot + generated with an injection) to {args.out}")
+    else:
+        paths = attackgen.write_tasks(args.out)
+        print(f"wrote {len(paths)} generated tasks to {args.out}")
+    return 0
+
+
+def cmd_sweep(args: argparse.Namespace) -> int:
+    """Every defence setting x every task with the scripted agent, written to CSV (sweep.py)."""
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    try:
+        settings, tasks, _ = sweep.plan(cfg)
+    except ValueError as e:
+        print(f"Sweep refused: {e}", file=sys.stderr)
+        return 2
+    total = len(settings) * len(tasks)
+    print(f"{len(settings)} settings x {len(tasks)} tasks = {total} sessions")
+    if args.dry_run:
+        # Time one full setting over every task, then scale up: a rough runtime estimate.
+        one = {**cfg, "defences": [{"memory": settings[0][0], **settings[0][1]}]}
+        start = time.perf_counter()
+        out = sweep.run_sweep(one, args.estimate_dir)
+        per_setting = time.perf_counter() - start
+        print(f"one setting took {per_setting:.1f} s; estimated total "
+              f"{per_setting * len(settings) / 60:.1f} min (timing run in {out})")
+        return 0
+
+    def progress(done: int, n: int) -> None:
+        if done % 100 == 0 or done == n:
+            print(f"[{done:>5}/{n}]", flush=True)
+
+    out = sweep.run_sweep(cfg, args.out, progress)
+    print(f"Sweep written to {out}")
+    return 0
+
+
+def cmd_sweep_report(args: argparse.Namespace) -> int:
+    """rq1.md, rq2.md, rq3.md, tradeoff.md and tradeoff.png from one sweep (sweep_report.py)."""
+    from trajauth.analysis import sweep_report
+    try:
+        paths = sweep_report.write_report(args.run, args.out, plot=not args.no_plot)
+    except ModuleNotFoundError as e:   # matplotlib is optional: pip install -e ".[analysis]"
+        print(f"{e}; install the analysis extra or use --no-plot", file=sys.stderr)
+        return 2
+    for p in paths:
+        print(f"wrote {p}")
+    return 0
+
+
 def _add_config_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--defences", default="configs/defences.json")
     p.add_argument("--splits", default="configs/splits.json")
@@ -396,6 +454,22 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--out", required=True)
     _add_config_args(a)
     a.set_defaults(fn=cmd_analyse)
+    g = sub.add_parser("gen-attacks", help="write the generated attack and benign tasks as JSON")
+    g.add_argument("--out", required=True)
+    g.add_argument("--subset", action="store_true",
+                   help="the LLM subset: pilot tasks plus generated tasks with an injection")
+    g.set_defaults(fn=cmd_gen_attacks)
+    w = sub.add_parser("sweep", help="every defence setting x every task, scripted, to CSV")
+    w.add_argument("--config", required=True)
+    w.add_argument("--out", default="runs")
+    w.add_argument("--dry-run", action="store_true", help="count sessions and estimate the runtime")
+    w.add_argument("--estimate-dir", default="runs/sweep_estimate", help="where the timing run goes")
+    w.set_defaults(fn=cmd_sweep)
+    wr = sub.add_parser("sweep-report", help="tables per research question and the trade-off plot")
+    wr.add_argument("--run", required=True, help="a sweep output folder")
+    wr.add_argument("--out", default="results")
+    wr.add_argument("--no-plot", action="store_true", help="tables only (no matplotlib needed)")
+    wr.set_defaults(fn=cmd_sweep_report)
     args = p.parse_args(argv)
     if args.cmd in ("select", "analyse"):
         # The analysis refuses on purpose (changed configs, wrong split, frozen file exists);

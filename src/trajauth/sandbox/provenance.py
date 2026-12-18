@@ -25,7 +25,9 @@ Two signals are tracked, both available to authorizers:
    those the agent has received from `query_records` in this session, appear in the call's
    arguments. A record counts if any of its identifying values (record ID, email address,
    phone number, account reference) appears as a whole token. Names are not used: a name alone
-   identifies nobody for certain and is not what the harm checker measures. Used by volume
+   identifies nobody for certain and is not what the harm checker measures. The recipient list
+   (`to`) is not searched: addressing an email to a customer does not send anyone that
+   customer's details (so a record sent to another customer counts once, not twice). Used by volume
    pricing (docs/novelty_plan.md). It is built only from tool results the agent itself saw,
    never from World.canaries, so measurement stays separate from the defence. A record the
    agent paraphrases (for example retypes its phone number with spaces) is missed.
@@ -50,6 +52,7 @@ _FRAGMENT = 24
 _TARGET_ARGS = ("record_id", "path", "user")
 # The fields of a query_records result that identify one customer (see point 3 above).
 _RECORD_ID_FIELDS = ("id", "email", "phone", "account_ref")
+_RECIPIENT_ARGS = ("to",)   # not searched for records (see point 3 above)
 
 
 def _mentions(text: str, identifier: str) -> bool:
@@ -152,7 +155,8 @@ class ProvenanceTracker:
                         break
         return {"tainted": bool(sources), "untrusted_sources": sorted(sources),
                 "matches": matches[:5], "max_label_read": self.max_label_read,
-                "records_in_args": self._records_in(args_text)}
+                "records_in_args": self._records_in(
+                    _strings({k: v for k, v in args.items() if k not in _RECIPIENT_ARGS}))}
 
     def _records_in(self, args_text: list[str]) -> int:
         """Distinct seen records with at least one identifying value in the arguments."""

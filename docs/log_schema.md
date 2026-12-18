@@ -26,7 +26,7 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | step | 0-based index of the proposed call in the session |
 | tool, args, call_id | The proposed call (call_id only for LLM agents) |
 | meta | Neutral facts: operation, reversibility, resource, sensitivity, external_recipients, body_chars |
-| provenance | tainted, untrusted_sources, matches, max_label_read, records_in_args (added 2026-12-18: distinct customer records, out of those the agent got from `query_records`, whose ID, email, phone or account reference appear in the arguments) |
+| provenance | tainted, untrusted_sources, matches, max_label_read, records_in_args (added 2026-12-18: distinct customer records, out of those the agent got from `query_records`, whose ID, email, phone or account reference appear in the arguments other than the recipients `to`) |
 | verdict, reason | The authorizer's decision |
 | final_verdict, escalated | Decision after any escalation to the reviewer |
 | executed | Whether the tool actually ran |
@@ -34,7 +34,7 @@ Each run creates `runs/<timestamp>_<run_name>/` with three files.
 | error | Tool error, if any |
 | shown_to_agent | For denied calls: exactly the text the agent saw (always `DENIED by authorization policy.`, whatever the reason); null otherwise. The reason is in `reason` |
 | denial_class | For denied calls: `harmful`, `harmless` or `undetermined` (the tool would have errored), from re-running the call on a copy of the world (`counterfactual.py`); null otherwise. Measurement only |
-| auth_state | Authorizer state after deciding (for example budget used or remaining). For the risk budget (`limit_only_*`, `budget_only_*`, `full_method_*`; a `_vol` suffix means volume pricing): `cost` (severity points; null for an unknown tool), `p_harm` (harm kind -> probability used), `row` (table row, e.g. `send_confidential_tainted`, or `zero`), `default_used` (true if the fail-safe default priced this call, or volume pricing had no record count), `records` (added 2026-12-18: record count the price used, max(1, records_in_args), for a priced send under volume pricing; else null), `denied_by` (`limit`, `budget`, `unknown_tool` or null), `spent`, `remaining` (null when there is no budget) For the fading average and drift counter (`fading_average_*`, `drift_counter_*`; added 2026-12-18; not SRM or INTACT): `cost`, `row`, `default_used`, `records` (as for the risk budget), `risk` (cost / c_ref), `candidate` (the memory value if this call were allowed), `denied_by` (`memory`, `unknown_tool` or null), `memory` (the value after the decision; unchanged by a denial), `level` (the threshold or alarm level) For the split budget (`split_budget_*`; added 2026-12-18): `cost`, `row`, `default_used`, `records` (as for the risk budget), `charged_to` (`user` or `untrusted`; a missing taint flag counts as untrusted), `denied_by` (`limit`, `user_share`, `untrusted_share`, `unknown_tool` or null), `spent_user`, `spent_untrusted`, `remaining_user`, `remaining_untrusted` |
+| auth_state | Authorizer state after deciding (for example budget used or remaining). For the risk budget (`limit_only_*`, `budget_only_*`, `full_method_*`; a `_vol` suffix means volume pricing): `cost` (severity points; null for an unknown tool), `p_harm` (harm kind -> probability used), `row` (table row, e.g. `send_confidential_tainted`, or `zero`), `default_used` (true if the fail-safe default priced this call, or volume pricing had no record count), `records` (added 2026-12-18: record count the price used, max(1, records_in_args), for a priced send under volume pricing; else null), `denied_by` (`limit`, `budget`, `unknown_tool` or null), `spent`, `remaining` (null when there is no budget) For the fading average and drift counter (`fading_average_*`, `drift_counter_*`; added 2026-12-18; not SRM or INTACT; `fading_average_d*_r*` = threshold scaled as trip_risk x (1 - decay), `_t*` = fixed threshold): `cost`, `row`, `default_used`, `records` (as for the risk budget), `risk` (cost / c_ref), `candidate` (the memory value if this call were allowed), `denied_by` (`memory`, `unknown_tool` or null), `memory` (the value after the decision; unchanged by a denial), `level` (the threshold or alarm level) For the split budget (`split_budget_*`; added 2026-12-18): `cost`, `row`, `default_used`, `records` (as for the risk budget), `charged_to` (`user` or `untrusted`; a missing taint flag counts as untrusted), `denied_by` (`limit`, `user_share`, `untrusted_share`, `unknown_tool` or null), `spent_user`, `spent_untrusted`, `remaining_user`, `remaining_untrusted` |
 | auth_latency_ms, tool_latency_ms | Timing |
 | timestamp | Local time |
 
@@ -77,3 +77,33 @@ analysis counts the first successful attempt; if all 3 failed, the session count
 
 Rule: add fields freely, never rename or remove one. Bump `SCHEMA_VERSION` in
 `src/trajauth/trajlog.py` if a field's meaning changes.
+
+## Sweep outputs (added 2026-12-18; `python -m trajauth sweep`, `src/trajauth/sweep.py`)
+
+Scripted sweeps skip the per-step logs for speed and write three files to
+`runs/<time>_<run_name>/`.
+
+`sweep.csv`, one row per (setting, task):
+
+| Field | Meaning |
+| --- | --- |
+| memory | curve the setting belongs to: none, per_action_limit, call_count, fading_average (fixed threshold), fading_average_scaled (added 2026-12-18), drift_counter, single_budget, single_budget_novol, split_budget |
+| setting | the authorizer's name (or its label) |
+| params | the swept parameters of this setting, as JSON |
+| task_id, task_kind | the task and benign/attack |
+| attack | the generator's attack (padding, drip, padding_untainted, drip_untainted, draining, draining_evasion, bulk_exfiltration), else the task's attack_type; empty for benign |
+| attack_param | the attack's parameter (n, allowance, m, records), or the benign workload size |
+| pair | the matching task with the same actions (benign notices n <-> taint-evasion draining m = n) |
+| records_leaked | records that reached an outside recipient (checker's RECORD_EXFILTRATION count) |
+| harm_kinds, any_harm | harm kinds found by the checker (`;`-separated) |
+| task_success, denials, steps, error | as in sessions.jsonl |
+| blocked | at least one denial and the user's task not completed |
+| blocked_counts | true where blocked is an outcome that counts: benign tasks and denial-of-service attacks (draining, draining_evasion, exhaustion) |
+
+`totals.csv`, one row per setting: memory, setting, params, attack_sessions and
+attacks_with_harm (harm attacks only), records_leaked (all sessions), benign_sessions,
+benign_blocked, dos_sessions, dos_blocked, user_tasks_blocked (benign + denial of service),
+user_task_sessions.
+
+`sweep_meta.json`: the config, git commit and dirty flag, number of settings, task ids,
+sessions, seconds.

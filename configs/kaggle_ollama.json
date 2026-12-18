@@ -13,7 +13,7 @@
     "cache_dir": ".cache/llm",
     "max_model_calls": 30,
     "context_limit": 16384,
-    "pinned_digest": null,
+    "pinned_digest": "2a42d04ce261102e56a2a09a59174724cba6c125fe1b077b525eba69f5ec9a52",
     "ollama_version": "0.40.21"
   },
   "authorizers": [
