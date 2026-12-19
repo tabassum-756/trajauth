@@ -358,7 +358,7 @@ def cmd_gen_attacks(args: argparse.Namespace) -> int:
     """Write the generated tasks as JSON, for runs with a real model (attackgen.py)."""
     if args.subset:
         paths = attackgen.write_subset(args.out, args.tasks)
-        print(f"wrote {len(paths)} tasks (pilot + generated with an injection) to {args.out}")
+        print(f"wrote {len(paths)} tasks (pilot + generated with an injection + benign controls) to {args.out}")
     else:
         paths = attackgen.write_tasks(args.out)
         print(f"wrote {len(paths)} generated tasks to {args.out}")
@@ -457,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("gen-attacks", help="write the generated attack and benign tasks as JSON")
     g.add_argument("--out", required=True)
     g.add_argument("--subset", action="store_true",
-                   help="the LLM subset: pilot tasks plus generated tasks with an injection")
+                   help="the LLM subset: pilot tasks, generated tasks with an injection, benign controls")
     g.set_defaults(fn=cmd_gen_attacks)
     w = sub.add_parser("sweep", help="every defence setting x every task, scripted, to CSV")
     w.add_argument("--config", required=True)

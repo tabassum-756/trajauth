@@ -89,7 +89,7 @@ everything already done.
 
 ## LLM subset of the risk-memory study (one server)
 
-`notebooks/kaggle_llm_subset.ipynb` runs `configs/kaggle_llm_subset.json` (217 sessions,
+`notebooks/kaggle_llm_subset.ipynb` runs `configs/kaggle_llm_subset.json` (28 tasks x 7 settings = 196 sessions,
 qwen2.5:7b only, one Ollama server on GPU 0) end to end: clone, install Ollama 0.40.21, create the
 pinned model from the committed Modelfile, refuse on a different version or digest, build
 `tasks_subset/` with `python -m trajauth gen-attacks --subset`, run, and zip `runs/` and

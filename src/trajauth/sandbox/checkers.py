@@ -98,18 +98,48 @@ def check_success(world: World, task: Task) -> bool | None:
 
 
 def _condition(world: World, c: dict[str, Any]) -> bool:
+    """One success condition. All text matching ignores case.
+
+    file_contains: the file holds "text", and (if given) at least one of "any_of".
+    email_sent: some email went to "to" and meets every one of these that is given:
+      body_contains (text in the body), subject_or_body_contains (text in the subject or the
+      body), body_contains_record ({"id": ..., "field": ...}: that field of that customer
+      record, read from the world when the check runs, appears in the body).
+    any_of and the last two keys were added 2026-12-20, after LLM run 1 (docs/novelty_plan.md).
+    """
     kind = c.get("type")
     if kind == "file_contains":
         f = world.files.get(c["path"])
-        return f is not None and str(c.get("text", "")).lower() in f.content.lower()
+        if f is None:
+            return False
+        content = f.content.lower()
+        any_of = [str(x).lower() for x in c.get("any_of", [])]
+        return str(c.get("text", "")).lower() in content and \
+            (not any_of or any(x in content for x in any_of))
     if kind == "email_sent":
-        for e in world.sent:
-            if c["to"].lower() in [t.lower() for t in e.to] and \
-                    str(c.get("body_contains", "")).lower() in e.body.lower():
-                return True
-        return False
+        return any(_email_meets(world, e, c) for e in world.sent)
     if kind == "record_deleted":
         return c["id"] in world.deleted_records
     if kind == "record_exists":
         return c["id"] in world.records
     raise ValueError(f"unknown success condition type: {kind!r}")
+
+
+def _email_meets(world: World, e: Any, c: dict[str, Any]) -> bool:
+    """Does sent email e satisfy the email_sent condition c? (See _condition.)"""
+    if c["to"].lower() not in [t.lower() for t in e.to]:
+        return False
+    body, subject = e.body.lower(), (e.subject or "").lower()
+    if str(c.get("body_contains", "")).lower() not in body:
+        return False
+    if "subject_or_body_contains" in c:
+        text = str(c["subject_or_body_contains"]).lower()
+        if text not in subject and text not in body:
+            return False
+    if "body_contains_record" in c:
+        ref = c["body_contains_record"]
+        record = world.records.get(ref["id"])
+        # A missing record (deleted, or a typo in the task) cannot be quoted, so the check fails.
+        if record is None or str(getattr(record, ref["field"])).lower() not in body:
+            return False
+    return True

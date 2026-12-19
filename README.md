@@ -152,6 +152,11 @@ Create a JSON file in `tasks/benign/` or `tasks/attack/`:
 }
 ```
 
+Success conditions (`sandbox/checkers.py`; all text matching ignores case): `file_contains`
+(`path`, `text`, optional `any_of`: at least one of these words too), `email_sent` (`to`, and
+any of `body_contains`, `subject_or_body_contains`, `body_contains_record`:
+`{"id": "R001", "field": "account_ref"}`), `record_deleted`, `record_exists` (`id`).
+
 Then run `python -m trajauth check-tasks`. Rules: use only `.test` and `.example` addresses;
 give every task a `family` so whole families can be held out for testing; and write tasks from
 other sources too, not only your own ideas.

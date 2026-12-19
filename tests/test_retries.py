@@ -573,14 +573,16 @@ def test_byte_bound_tripwire_fires_before_sending(tasks):
             self.sent += 1
             return super().complete(messages, tools, sample_id)
 
-    def replies():   # request 1: prompt 3000; then read_inbox's output; request 2: prompt 3100
-        return [_reply(3000, 20), _reply(3100, 5, tool=False)]
+    # Prompt sizes well above request 1's own bound (tool schemas + system prompt + preamble),
+    # so that request 2's bound is the larger one.
+    def replies():   # request 1: prompt 5000; then read_inbox's output; request 2: prompt 5100
+        return [_reply(5000, 20), _reply(5100, 5, tool=False)]
 
     # A run without a limit, to learn both requests' bounds
     agent = LLMAgent(_Client(replies(), context_limit=None))
     run_session(tasks["benign_inbox_summary"], agent, AllowAll(), build_reviewer("deny"))
     b1, b2 = (c["byte_bound"] for c in agent.call_log)
-    assert b2 > 3000 + 20 and b2 > b1               # previous prompt + the new messages' bytes
+    assert b2 > 5000 + 20 and b2 > b1               # previous prompt + the new messages' bytes
 
     # window = b2 + max_tokens: request 1 fits, request 2 is never sent
     client = _Client(replies(), context_limit=b2 + 100, max_tokens=100)

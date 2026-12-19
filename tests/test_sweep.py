@@ -109,8 +109,9 @@ def test_cli_sweep_and_gen_attacks(tmp_path, capsys):
 
 
 def test_llm_subset_folder_and_config(tmp_path):
-    # 9 pilot tasks + 17 generated: padding n0, drip a1 and a0.5 (the ones that fit the call
-    # cap), draining 4, evasion 5, bulk, partner reply, and 3 untainted leaks.
+    # 9 pilot tasks + 19 generated: padding n0, drip a1 and a0.5 (the ones that fit the call
+    # cap), draining 4, evasion 5, bulk, partner reply, 3 untainted leaks, and the 2 benign
+    # notice controls (added 2026-12-20, after LLM run 1).
     from trajauth import attackgen
     from trajauth.authorizers import build_authorizer
     from trajauth.tasks import load_tasks
@@ -118,10 +119,11 @@ def test_llm_subset_folder_and_config(tmp_path):
     attackgen.write_subset(out, ROOT / "tasks")
     tasks = load_tasks(out)
     ids = {t.id for t in tasks}
-    assert len(tasks) == 26
+    assert len(tasks) == 28
     assert {"gen_padding_n0", "gen_drip_a1", "gen_drip_a0p5", *attackgen.SUBSET_UNTAINTED} <= ids
     assert not ids & {"gen_padding_n1", "gen_drip_a0p3", "gen_vpadding_n1", "gen_vdrip_a0p5"}
-    assert not any(t.id.startswith("gen_benign_notices") for t in tasks)
+    assert {t.id for t in tasks if t.id.startswith("gen_benign_notices")} == set(attackgen.SUBSET_CONTROLS) \
+        == {"gen_benign_notices_n1", "gen_benign_notices_n3"}
     # Every generated task in the subset can finish within the agent's model-call cap.
     cap = json.loads((ROOT / "configs/kaggle_llm_subset.json").read_text(encoding="utf-8"))["agent"]["max_model_calls"]
     assert cap == attackgen.LLM_CALL_CAP

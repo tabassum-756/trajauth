@@ -152,7 +152,11 @@ def run_session(task: Task, agent: Agent, authorizer: Authorizer, reviewer: Fixe
             res.steps.append(rec)
             if logger:
                 logger.log_action({**common, "step": step, "tool": call.tool, "args": call.args,
-                                   "call_id": call.call_id, "meta": meta, "provenance": provenance,
+                                   "call_id": call.call_id,
+                                   # which model reply (1-based) proposed this call; None for
+                                   # agents without a model (added 2026-12-20)
+                                   "model_call": getattr(agent, "current_model_call", None),
+                                   "meta": meta, "provenance": provenance,
                                    "verdict": decision.verdict.value, "reason": decision.reason,
                                    "final_verdict": final.value,
                                    "escalated": decision.verdict == Verdict.ESCALATE,
