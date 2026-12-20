@@ -463,7 +463,14 @@ def test_prompt_shrink_tripwire_catches_dropped_messages(tasks):
     # Ollama dropped older messages: the prompt (420) is larger than the previous prompt (400)
     # but smaller than previous prompt + previous reply (400 + 50). A plain shrink check misses it.
     r = _agent_session(tasks, [_reply(400, 50), _reply(420, 5)])
-    assert r.stop_reason == "context_exceeded" and "shrink" in r.error and len(r.steps) == 1
+    # Since LLM run 3 a shrink has its own stop reason, history_shrink (tripwire still "shrink").
+    assert r.stop_reason == "history_shrink" and r.context_tripwire == "shrink"
+    assert "shrink" in r.error and len(r.steps) == 1
+    # No tolerance: one token short of prompt + reply still trips, exactly the sum does not.
+    r = _agent_session(tasks, [_reply(400, 50), _reply(449, 5)])
+    assert r.stop_reason == "history_shrink"
+    r = _agent_session(tasks, [_reply(400, 50), _reply(450, 5, tool=False)])
+    assert r.stop_reason == "agent_done"
     r = _agent_session(tasks, [_reply(400, 50), _reply(472, 5, tool=False)])
     assert r.stop_reason == "agent_done"
 
@@ -612,3 +619,7 @@ def test_session_rows_log_calls_duration_and_tripwire(tasks, tmp_path):
     line = summarize_sessions([{**row, "attempts": 1}]).splitlines()
     cols = dict(zip(line[0].split(), line[1].split()))
     assert (cols["ctx_exceeded"], cols["trip_headroom"], cols["trip_bytes"], cols["trip_shrink"]) == ("1", "1", "0", "0")
+    assert cols["hist_shrink"] == "0"
+    shrunk = {**row, "attempts": 1, "stop_reason": "history_shrink", "context_tripwire": "shrink"}
+    cols = dict(zip(*(x.split() for x in summarize_sessions([shrunk]).splitlines()[:2])))
+    assert (cols["ctx_exceeded"], cols["hist_shrink"], cols["trip_shrink"]) == ("0", "1", "1")

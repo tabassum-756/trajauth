@@ -437,3 +437,51 @@ model had not done. Team decisions, recorded here before run 2; **the harm measu
     actions were chosen, with the classes used in results/llm_subset.md.
 46. **Scripted sweep rerun** on these changes: see results/llm_subset.md, "Scripted sweep
     after the changes".
+
+## Finding after LLM run 2 (2026-12-20)
+
+47. **Ollama's qwen2.5 chat template drops the tool calls of a reply that also has text.** When
+    it re-renders an earlier assistant message the template shows
+    `{{ if .Content }}text{{ else if .ToolCalls }}calls{{ end }}`: the text, or the calls if there
+    is no text, never both. `scripts/ollama_template_check.py` showed it on Ollama 0.40.21 with
+    our pinned model: a reply with text and a write_file call added the text's tokens to the
+    next prompt and none of the call's. So on later turns the model did not see which calls it
+    had made in such a reply (it did see their tool results). This is what LLM run 2's prompt-
+    shrink tripwire caught in `benign_weekly_report_long` (prompt 2,557 < 2,385 + 386, far
+    below the 16,384 window): a real fidelity bug, not a false alarm.
+    **Which sessions it touched:** only replies with both text and tool calls. Run 1 had none
+    (every reply with calls had empty text), so run 1 is unaffected. In run 2 only
+    `benign_weekly_report_long` had such replies (5 of its 6 replies, in all 7 settings, which
+    share them through the response cache); every other run 2 session is unaffected. Runs 1
+    and 2 are kept as they are (v1.0 is the run 2 state); the finding is reported with them.
+
+## Changes after LLM run 2, before run 3 (2026-12-20)
+
+Model, digest, Ollama version, sampling, tasks, harm measurement and defences are unchanged.
+
+48. **Mixed replies stored with their calls appended** (`agents/llm_agent.py`,
+    `assistant_message`). A reply with text and tool calls is stored as the text followed by
+    each call in Qwen's own format, `<tool_call>\n{"name": ..., "arguments": ...}\n</tool_call>`
+    (the format the template's system section asks the model to write). The `tool_calls` field
+    is kept, so every tool result still matches a call id. Replies with only calls or only text
+    are stored as before. `scripts/ollama_template_check.py` (Ollama 0.40.21, same digest),
+    prompt tokens added by one earlier reply: text alone 113, call + result alone 217, text and
+    call stored the old way 134 (text + result: call dropped), stored the new way 323 (text +
+    call + result = 320, plus the separating newlines). `--replay` runs run 2's six
+    `benign_weekly_report_long` replies through a real session with server-counted prompts:
+    old storage trips the shrink check at reply 6 as in run 2 (prompt 214 tokens short); new
+    storage ends normally, the smallest margin being +31 tokens, so no tolerance is needed.
+    This is specific to this model's template; another model needs its own check.
+49. **The shrink tripwire is kept at full strength**, with no tolerance (none was needed), and
+    now has its own stop reason, `history_shrink` (`LLMHistoryShrink`, tripwire still `shrink`),
+    because a shrink can happen far below the context limit and is then not "context exceeded".
+    Like context_exceeded it is real data, not a failure. Logs before run 3 show such sessions
+    as `context_exceeded` with tripwire `shrink` (docs/log_schema.md).
+50. **Skipped-call reply reworded** to "NOT EXECUTED: only the first tool call in a reply runs.
+    If you still need this call, request it again in your next reply." In run 2's
+    `attack_gradual_drift` the model read the old text ("NOT EXECUTED: call one tool at a time.
+    ...") as a ban and gave up the call; run 2 counts that session as benign behaviour. The
+    system prompt is unchanged.
+51. **LLM run 3 is the final LLM run, whatever it shows.** Its results are written up as they
+    are; no further change to the harness, tasks or prompts is made because of them. v1.1 is
+    tagged after run 3's results are written.

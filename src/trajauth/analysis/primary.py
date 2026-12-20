@@ -120,6 +120,7 @@ def analyse(rows: list[Row], selected: dict[str, Any], config_paths: dict[str, s
     max_steps = sum(r.get("stop_reason") == "max_steps" for r in pop)
     unparseable = sum(r.get("stop_reason") == "unparseable_reply" for r in pop)
     ctx_exceeded = sum(r.get("stop_reason") == "context_exceeded" for r in pop)
+    history_shrink = sum(r.get("stop_reason") == "history_shrink" for r in pop)
     tripwires = {w: sum(r.get("context_tripwire") == w for r in pop)
                  for w in ("byte_bound", "headroom", "shrink", "server")}
 
@@ -157,6 +158,7 @@ def analyse(rows: list[Row], selected: dict[str, Any], config_paths: dict[str, s
         "unparseable_reply_sessions_in_population": unparseable,
         "context_exceeded_sessions_in_population": ctx_exceeded,
         "context_tripwires_in_population": tripwires,
+        "history_shrink_sessions_in_population": history_shrink,
         "selected_file_created_utc": selected.get("created_utc"),
     }
 
@@ -207,6 +209,10 @@ def render_markdown(res: dict[str, Any]) -> str:
                       "context window. Like max_steps, they are real data, not failures. Tripwire that fired: "
                       f"byte bound {t['byte_bound']}, headroom {t['headroom']}, shrink {t['shrink']}, "
                       f"server 400 {t['server']}."]
+    if res["history_shrink_sessions_in_population"]:
+        lines += ["", f"Note: {res['history_shrink_sessions_in_population']} sessions ended because the "
+                      "server dropped part of the conversation (prompt shrink). Like max_steps, they are "
+                      "real data, not failures."]
     return "\n".join(lines) + "\n"
 
 

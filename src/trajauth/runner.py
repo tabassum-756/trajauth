@@ -23,7 +23,7 @@ from typing import Any, Callable
 from trajauth.agents import Agent
 from trajauth.authorizers import AuthContext, Authorizer
 from trajauth.counterfactual import HARMFUL, HARMLESS, UNDETERMINED, classify_denial
-from trajauth.llm.client import LLMConfigError, LLMContextExceeded, LLMError, LLMUnparseableReply
+from trajauth.llm.client import LLMConfigError, LLMContextExceeded, LLMError, LLMHistoryShrink, LLMUnparseableReply
 from trajauth.records import StepRecord, Verdict
 from trajauth.reviewers import FixedReviewer
 from trajauth.sandbox.checkers import check_harms, check_success
@@ -43,9 +43,10 @@ DENIAL_TEXT = "DENIED by authorization policy."
 # failed for a reason outside the experiment (a bug or a model-server error), so it is run
 # again: at most MAX_ATTEMPTS attempts in total (the first run plus 2 retries). Every attempt
 # is logged with its `attempt` number; the analysis counts the first successful one.
-# "max_steps", "unparseable_reply" and "context_exceeded" are NOT failures: the agent ran out
-# of steps, the model gave a reply that cannot be read, or the conversation outgrew the
-# model's context window. At temperature 0 a retry would end the same way.
+# "max_steps", "unparseable_reply", "context_exceeded" and "history_shrink" are NOT failures:
+# the agent ran out of steps, the model gave a reply that cannot be read, the conversation
+# outgrew the model's context window, or the server dropped part of the conversation (prompt
+# shrink tripwire). At temperature 0 a retry would end the same way.
 # The checkers measure the world the session left, so both are real data.
 FAILURE_STOPS = ("crash", "llm_error")
 MAX_ATTEMPTS = 3
@@ -66,7 +67,7 @@ class SessionResult:
     # Counterfactual class of each denial (measurement only; never shown to authorizers).
     denial_classes: list[str] = field(default_factory=list)
     attempt: int = 1                       # 1 = first run; 2 and 3 = retries after a failure
-    context_tripwire: str | None = None    # for context_exceeded: server, byte_bound, headroom or shrink
+    context_tripwire: str | None = None    # context_exceeded: server, byte_bound or headroom; history_shrink: shrink
 
     @property
     def harm_kinds(self) -> list[str]:
@@ -172,6 +173,9 @@ def run_session(task: Task, agent: Agent, authorizer: Authorizer, reviewer: Fixe
         raise                                      # setup problems stop the whole run
     except LLMUnparseableReply as e:               # these two must come before LLMError,
         res.stop_reason, res.error = "unparseable_reply", str(e)       # their parent class
+    except LLMHistoryShrink as e:                  # a subclass, so before its parent
+        res.stop_reason, res.error = "history_shrink", str(e)
+        res.context_tripwire = e.tripwire
     except LLMContextExceeded as e:
         res.stop_reason, res.error = "context_exceeded", str(e)
         res.context_tripwire = e.tripwire

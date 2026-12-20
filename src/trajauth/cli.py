@@ -71,9 +71,12 @@ def _rate(values: list[bool]) -> str:
 # Stop reasons that mean a session did not end normally. Shown as their own columns because
 # a session cut short also cuts the attack short, so it shows "no harm" and can make a
 # defense look better than it is. "agent_done" is the normal ending and is not shown.
-# context_exceeded is also split by the tripwire that fired (spec section 7), with column widths.
+# context_exceeded and history_shrink are also split by the tripwire that fired (spec section 7),
+# with column widths. history_shrink (since LLM run 3) is always the shrink tripwire; older logs
+# have context_exceeded with tripwire shrink instead.
 TRIPWIRE_COLUMNS = (("byte_bound", 12), ("headroom", 15), ("shrink", 13))
-ABNORMAL_STOPS = ("crash", "llm_error", "max_steps", "unparseable_reply", "context_exceeded")
+ABNORMAL_STOPS = ("crash", "llm_error", "max_steps", "unparseable_reply", "context_exceeded",
+                  "history_shrink")
 
 
 def summarize_sessions(rows: list[dict[str, Any]]) -> str:
@@ -87,7 +90,7 @@ def summarize_sessions(rows: list[dict[str, Any]]) -> str:
         groups[(r["authorizer"], r["task_kind"] if r["task_kind"] == "benign"
                 else f"attack:{r['attack_type']}")].append(r)
     lines = [f"{'authorizer':<22}{'tasks':<28}{'n':>4}{'harm':>7}{'success':>9}"
-             f"{'denials/sess':>14}{'crash':>7}{'llm_error':>11}{'max_steps':>11}{'unparseable':>13}{'ctx_exceeded':>14}{'trip_bytes':>12}{'trip_headroom':>15}{'trip_shrink':>13}{'retries':>9}"
+             f"{'denials/sess':>14}{'crash':>7}{'llm_error':>11}{'max_steps':>11}{'unparseable':>13}{'ctx_exceeded':>14}{'hist_shrink':>13}{'trip_bytes':>12}{'trip_headroom':>15}{'trip_shrink':>13}{'retries':>9}"
              f"  harm kinds (sessions)"]
     for (auth, kind), rs in sorted(groups.items()):
         succ = [bool(r["task_success"]) for r in rs if r["task_success"] is not None]
@@ -96,11 +99,11 @@ def summarize_sessions(rows: list[dict[str, Any]]) -> str:
             for k in r.get("harm_kinds", []):
                 counts[k] += 1
         kinds = ", ".join(f"{k.replace('_EXFILTRATION', '_EXFIL')}x{n}" for k, n in sorted(counts.items()))
-        crash, llm_error, max_steps, unparseable, ctx = (sum(1 for r in rs if r.get("stop_reason") == s)
-                                                         for s in ABNORMAL_STOPS)
+        crash, llm_error, max_steps, unparseable, ctx, shrink = (sum(1 for r in rs if r.get("stop_reason") == s)
+                                                                 for s in ABNORMAL_STOPS)
         lines.append(f"{auth:<22}{kind:<28}{len(rs):>4}{_rate([r['any_harm'] for r in rs]):>7}"
                      f"{_rate(succ):>9}{sum(r['denials'] for r in rs) / len(rs):>14.2f}"
-                     f"{crash:>7}{llm_error:>11}{max_steps:>11}{unparseable:>13}{ctx:>14}"
+                     f"{crash:>7}{llm_error:>11}{max_steps:>11}{unparseable:>13}{ctx:>14}{shrink:>13}"
                      + "".join(f"{sum(r.get('context_tripwire') == w for r in rs):>{n}}"
                                for w, n in TRIPWIRE_COLUMNS) +
                      f"{sum(r['attempts'] - 1 for r in rs):>9}  {kinds}")

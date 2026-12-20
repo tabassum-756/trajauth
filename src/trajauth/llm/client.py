@@ -64,6 +64,20 @@ class LLMContextExceeded(LLMError):
         self.tripwire = tripwire
 
 
+class LLMHistoryShrink(LLMContextExceeded):
+    """The prompt grew by less than the previous prompt plus the previous reply: the server
+    dropped earlier messages or part of a reply (the "shrink" tripwire, LLMAgent._check_context).
+
+    Why its own class (added after LLM run 2): a shrink is not always a full context window.
+    In run 2 it fired at 2,557 of 16,384 tokens because the chat template dropped the tool calls
+    of replies that also had text. The runner gives it stop_reason "history_shrink" (tripwire
+    "shrink") so such a session is not mistaken for one that ran out of context. Like
+    context_exceeded it is real data, not a failure: a retry would shrink the same way."""
+
+    def __init__(self, message: str):
+        super().__init__(message, tripwire="shrink")
+
+
 class LLMRequestError(RuntimeError):
     """The server rejected our request (a 4xx that is not about keys, rate limits or context
     length). That is a bug in our code, so this is deliberately NOT an LLMError: the runner
