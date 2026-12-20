@@ -3,7 +3,7 @@
     python scripts/b4_report.py --run runs/<time>_sweep_b4 \
         --b1-run runs/<time>_sweep_strengthening --out results/strengthening
 
-Writes b4.md, frontier.md and frontier.png. Checks first that the B1 rows (B1 settings on B1
+Writes b4.md, frontier.md, frontier.png and frontier_subsets.md. Checks first that the B1 rows (B1 settings on B1
 tasks) are identical to the B1 sweep.
 """
 
@@ -113,6 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     (a.out / "frontier.md").write_text(frontier.report(rows, new, "# Strengthening study B4.2: frontier\n\n" + head),
                                        encoding="utf-8")
     frontier.plot(rows, new, a.out / "frontier.png")
+    (a.out / "frontier_subsets.md").write_text(frontier.subsets_report(
+        rows, list(b4.NEW_TASKS),
+        "# Strengthening study B4 follow-up: the front for every subset of the five new tasks\n\n" + head
+        + "\nNo new runs: the B4 rows, with the new tasks not in the subset left out. The partner reply "
+        "(gen_benign_partner_reply) is in every subset, so legitimately tainted benign tasks run from 1 "
+        "to 6. The oracle stays out of the comparison.\n"), encoding="utf-8")
     print(f"B1 differences {len(diffs)}; taint_budget differences {len(tb)}; B4.5 mismatches {len(mism)}")
     return 0
 

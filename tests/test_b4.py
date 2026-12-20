@@ -107,3 +107,19 @@ def test_taint_budget_check_compares_only_tasks_without_a_tainted_call():
     assert b4.taint_budget_check(rows) == []
     rows[2]["records_leaked"] = 3
     assert b4.taint_budget_check(rows) == ["taint_budget_k1_vol / t1: records_leaked 3 vs 0"]
+
+
+def test_fronts_by_subset_covers_every_subset_and_matches_pareto():
+    from trajauth.analysis.frontier import fronts_by_subset, points
+    rows = [_row("a", "x1", kind="benign", blocked=True), _row("a", "x2", kind="benign"),
+            _row("a", "att", leaked=5), _row("b", "x1", kind="benign"), _row("b", "x2", kind="benign", blocked=True),
+            _row("b", "att", leaked=3)]
+    for r in rows:
+        r["blocked_counts"], r["params"] = r["task_kind"] == "benign", {}
+    res = fronts_by_subset(rows, ["x1", "x2"])
+    assert [s for s, _ in res] == [(), ("x1",), ("x2",), ("x1", "x2")]
+    front = dict(res)
+    assert [p.setting for p in front[()]] == ["b"]                   # (0, 3) beats (0, 5)
+    assert sorted(p.setting for p in front[("x1",)]) == ["b"]         # a blocks x1: (1, 5) vs (0, 3)
+    assert sorted(p.setting for p in front[("x2",)]) == ["a", "b"]    # (0, 5) and (1, 3)
+    assert points(rows, {"x2"})[0].blocked == 1

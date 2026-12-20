@@ -92,6 +92,51 @@ def report(rows, new_tasks: set[str], header: str) -> str:
             + "\n" + section(rows, set(), "With the five B4.5 tasks"))
 
 
+# ------------------------------------------------------------------ fronts by subset (B4, follow-up)
+def fronts_by_subset(rows, new_tasks: list[str]) -> list[tuple[tuple[str, ...], list[Point]]]:
+    """For every subset S of new_tasks (all 2^n, smallest first): the Pareto front when the tasks
+    of new_tasks not in S are left out. Shows how the front moves as tainted benign work grows."""
+    from itertools import combinations
+    out = []
+    for size in range(len(new_tasks) + 1):
+        for subset in combinations(sorted(new_tasks), size):
+            front, _ = pareto(points(rows, set(new_tasks) - set(subset)))
+            out.append((subset, front))
+    return out
+
+
+def subsets_report(rows, new_tasks: list[str], header: str, always_tainted: int = 1) -> str:
+    """Markdown: per subset, the front; then, per setting ever on a front, in how many subsets of
+    each size it is on the front. always_tainted: tainted benign tasks present in every subset
+    (the partner reply), so the total is that plus the subset's size."""
+    res = fronts_by_subset(rows, new_tasks)
+    short = lambda t: t.replace("benign_t_", "")
+    lines = [header, "\n## Front per subset\n",
+             "Each point: (user tasks blocked, records leaked) setting(s). Ties share a point.\n",
+             "| tainted benign tasks | new tasks included | Pareto front |", "|---|---|---|"]
+    for subset, front in res:
+        pts: dict[tuple[int, int], list[str]] = {}
+        for p in front:
+            pts.setdefault((p.blocked, p.leaked), []).append(p.setting)
+        cell = "; ".join(f"({b}, {l}) {', '.join(n)}" for (b, l), n in sorted(pts.items()))
+        lines.append(f"| {always_tainted + len(subset)} | {', '.join(map(short, subset)) or '-'} | {cell} |")
+    sizes = range(len(new_tasks) + 1)
+    n_of_size = {s: sum(1 for sub, _ in res if len(sub) == s) for s in sizes}
+    count: dict[str, dict[int, int]] = {}
+    memory: dict[str, str] = {}
+    for subset, front in res:
+        for p in front:
+            count.setdefault(p.setting, {s: 0 for s in sizes})[len(subset)] += 1
+            memory[p.setting] = p.memory
+    lines += ["\n## How often each setting is on the front, by number of tainted benign tasks\n",
+              "| setting | memory | " + " | ".join(f"{always_tainted + s} (of {n_of_size[s]})" for s in sizes) + " |",
+              "|---|---|" + "---|" * len(sizes)]
+    order = sorted(count, key=lambda s: (-sum(count[s].values()), s))
+    for s in order:
+        lines.append(f"| {s} | {_mem(memory[s])} | " + " | ".join(str(count[s][k]) for k in sizes) + " |")
+    return "\n".join(lines) + "\n"
+
+
 # ------------------------------------------------------------------ figure
 FRONT, OTHER, REF, INK, MUTED, GRID = "#257de0", "#b8b8b8", "#6b6b6b", "#1f1f1f", "#6b6b6b", "#e6e6e6"
 

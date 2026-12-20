@@ -168,6 +168,23 @@ False blocks (benign tasks blocked), without and with the new tasks:
 Every row is in `b4.md`. Note: the plan says "11 B1 benign tasks and 16". The B1 set has 10
 benign tasks (4 pilot, 5 notices, the partner reply), so the counts are 10 and 15.
 
+**Follow-up: the front for every subset of the five new tasks** (no new runs;
+`results/strengthening/frontier_subsets.md`). The partner reply is always in, so legitimately
+tainted benign tasks run from 1 to 6.
+* **taint_deny and taint_budget k1 to k5 are on the front only with 1 tainted task.** Adding any
+  single new task takes all of them off. Each new task is blocked by both, and that one extra
+  block is enough for another setting to dominate them.
+* **15 settings are on the front for all 32 subsets:**
+  * fading d0.95;
+  * drift a1 h1;
+  * call count 9;
+  * single k2;
+  * split k1 (every u), split k3 u0.5, split k5 u0.6 and u0.7, split k8 u0.5 to u0.7.
+* **The other 17 front settings are on it exactly when the delete task is left out** (1, 4, 6,
+  4, 1, 0 subsets by size). These are the strict limit, single k1, split k2, the rest of split k3
+  and k5, and split-u1 k1 to k5. Each blocks the delete (1.25 c_ref) and none of the four
+  zero-cost tasks.
+
 **What B4 shows.** On the B1 tasks, taint_deny looks as good as any memory setting at 1 blocked
 task, because the B1 task set had only one legitimately tainted task. With five more, which is
 still only a third of the benign work, it blocks 6 of 15 benign tasks and is dominated. The
