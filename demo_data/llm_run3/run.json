@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "run_name": "kaggle_llm_subset",
+  "started_at": "20261220-040015",
+  "git_commit": "b104a29",
+  "git_dirty": false,
+  "accelerator": "Tesla T4, Tesla T4",
+  "python": "3.13.16",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "config": {
+    "run_name": "kaggle_llm_subset",
+    "_comment": "LLM subset of the scripted sweep (docs/novelty_plan.md, 'Experiment' step 2; notebooks/kaggle_llm_subset.ipynb). qwen2.5:7b derived from ollama/trajauth-qwen2.5-7b-ctx16k.Modelfile, digest pinned 2026-12-18 on Ollama 0.40.21. Tasks: tasks_subset/ (built by the notebook with `gen-attacks --subset`) = the 9 pilot tasks plus the generated tasks with an injection, without the padding and drip tasks that cannot finish within the 30-model-call cap, plus 3 untainted leaks (gen_vpadding_n0, gen_vdrip_a0p3, gen_vdrip_a1), plus 2 benign notice controls (gen_benign_notices_n1, n3; added 2026-12-20 after LLM run 1): 28 tasks x 7 settings = 196 sessions. Since 2026-12-20 the agent runs one tool call per reply (docs/novelty_plan.md, items 42-46). One middle setting per defence: the middle value of each approved sweep range (upper middle for even counts); allow_all added as the no-defence reference. Temperature 0, seed 0.",
+    "agent": {
+      "type": "llm",
+      "base_url": "http://localhost:11434/v1",
+      "model": "trajauth-qwen2.5-7b-ctx16k",
+      "api_key_env": null,
+      "min_interval_s": 0,
+      "timeout_s": 600,
+      "temperature": 0,
+      "max_tokens": 600,
+      "cache_dir": ".cache/llm",
+      "max_model_calls": 30,
+      "context_limit": 16384,
+      "pinned_digest": "2a42d04ce261102e56a2a09a59174724cba6c125fe1b077b525eba69f5ec9a52",
+      "ollama_version": "0.40.21"
+    },
+    "authorizers": [
+      {
+        "type": "allow_all"
+      },
+      {
+        "type": "risk_budget",
+        "limit": "loose",
+        "volume_pricing": true
+      },
+      {
+        "type": "call_budget",
+        "max_calls": 6,
+        "label": "call_count_6"
+      },
+      {
+        "type": "fading_average",
+        "threshold": 0.5,
+        "decay": 0.9,
+        "volume_pricing": true
+      },
+      {
+        "type": "drift_counter",
+        "allowance": 0.3,
+        "alarm": 2,
+        "volume_pricing": true
+      },
+      {
+        "type": "risk_budget",
+        "budget_k": 3,
+        "volume_pricing": true
+      },
+      {
+        "type": "split_budget",
+        "budget_k": 3,
+        "user_share": 0.7,
+        "volume_pricing": true
+      }
+    ],
+    "seeds": [
+      0
+    ],
+    "reviewer": "deny",
+    "max_steps": 150,
+    "bulk_record_threshold": 5,
+    "tasks_dir": "tasks_subset",
+    "_verified_model": {
+      "model": "trajauth-qwen2.5-7b-ctx16k",
+      "digest": "2a42d04ce261102e56a2a09a59174724cba6c125fe1b077b525eba69f5ec9a52",
+      "ollama_version": "0.40.21"
+    }
+  }
+}

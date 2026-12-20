@@ -410,6 +410,27 @@ def cmd_sweep_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def demo_command(port: int = 8501) -> list[str]:
+    """The command that starts the demo app. Bound to 127.0.0.1 only (nobody else on the
+    network can open it) and with Streamlit's usage statistics off (it sends nothing out)."""
+    app = Path(__file__).resolve().parent / "demo" / "app.py"
+    return [sys.executable, "-m", "streamlit", "run", str(app),
+            "--server.address", "127.0.0.1", "--server.port", str(port),
+            "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    import importlib.util
+    import subprocess
+    if importlib.util.find_spec("streamlit") is None:
+        print('The demo needs Streamlit, an optional extra: pip install -e ".[demo]"', file=sys.stderr)
+        return 2
+    print(f"Demo at http://127.0.0.1:{args.port} (Ctrl+C to stop)")
+    # Run from the repository root, so the LLM cache (.cache/llm) is the one the runs used.
+    env = {**os.environ, "STREAMLIT_BROWSER_GATHER_USAGE_STATS": "false"}
+    return subprocess.call(demo_command(args.port), cwd=Path(__file__).resolve().parents[2], env=env)
+
+
 def _add_config_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--defences", default="configs/defences.json")
     p.add_argument("--splits", default="configs/splits.json")
@@ -473,6 +494,9 @@ def main(argv: list[str] | None = None) -> int:
     wr.add_argument("--out", default="results")
     wr.add_argument("--no-plot", action="store_true", help="tables only (no matplotlib needed)")
     wr.set_defaults(fn=cmd_sweep_report)
+    d = sub.add_parser("demo", help="the demo app (needs the [demo] extra); local only")
+    d.add_argument("--port", type=int, default=8501)
+    d.set_defaults(fn=cmd_demo)
     args = p.parse_args(argv)
     if args.cmd in ("select", "analyse"):
         # The analysis refuses on purpose (changed configs, wrong split, frozen file exists);

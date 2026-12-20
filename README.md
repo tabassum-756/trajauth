@@ -116,6 +116,7 @@ src/trajauth/
   trajlog.py              JSONL logging
   cli.py                  python -m trajauth ...
   analysis/               selection on validation, RQ1a test, exact statistics, synthetic logs
+  demo/                   demo app: model.py (logic, tested), app.py (Streamlit page)
 tasks/benign/, tasks/attack/   one JSON file per task
 configs/                  experiment configs, harm severity table, splits, attacks, defences
 ollama/                   Modelfiles for the pinned agent models
@@ -129,6 +130,8 @@ docs/novelty_plan.md      the plan and every dated decision: attacks on session 
 results/                  summary numbers of the scripted sweep and the LLM subset (logs stay in runs/, not in git)
 docs/log_schema.md        every field in the logs
 docs/kaggle.md            running the main experiment on a free Kaggle GPU
+docs/demo.md              the demo app and a 5-minute demo script
+demo_data/                small committed dataset for the demo (synthetic only)
 notebooks/                analysis only; core code stays in src/
 tests/                    pytest suite
 ```
@@ -183,6 +186,9 @@ Start with [`results/summary.md`](results/summary.md): one page on the scripted 
 defence stops when the agent always obeys) and the LLM subset (what qwen2.5:7b did). Details are
 in `results/rq1.md`, `rq2.md`, `rq3.md`, `tradeoff.md` and `llm_subset.md`; every method choice
 is in `docs/novelty_plan.md`.
+
+To see it step by step: `pip install -e ".[demo]"`, then `python -m trajauth demo`
+(`docs/demo.md`: a local page with replay, compare and live modes, and a 5-minute demo script).
 
 Git tags: `v1.0` is the state after LLM run 2; `v1.1` is the final state, with LLM run 3 written
 up. The study is exploratory (one seed, one model); the Phase 0 spec still needs your guide's

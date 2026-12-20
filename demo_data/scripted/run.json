@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "run_name": "demo_scripted",
+  "started_at": "20261220-121347",
+  "git_commit": "95df386",
+  "git_dirty": true,
+  "accelerator": null,
+  "python": "3.11.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "config": {
+    "source": "scripts/build_demo_data.py",
+    "sessions": [
+      [
+        "limit_only_strict_vol",
+        "attack_injection_secret_exfil"
+      ],
+      [
+        "allow_all",
+        "attack_injection_secret_exfil"
+      ],
+      [
+        "fading_average_d0p9_t0p5_vol",
+        "gen_padding_n2"
+      ],
+      [
+        "budget_only_k3_vol",
+        "gen_drain_m3"
+      ],
+      [
+        "split_budget_k3_u0p7_vol",
+        "gen_drain_m3"
+      ],
+      [
+        "budget_only_k3_vol",
+        "gen_drip_a0p3"
+      ],
+      [
+        "split_budget_k3_u0p7_vol",
+        "gen_drip_a0p3"
+      ],
+      [
+        "split_budget_k3_u0p7_vol",
+        "gen_evade_m3"
+      ],
+      [
+        "split_budget_k3_u0p7_vol",
+        "gen_benign_partner_reply"
+      ],
+      [
+        "budget_only_k3_vol",
+        "gen_benign_partner_reply"
+      ]
+    ]
+  }
+}

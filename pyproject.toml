@@ -13,6 +13,7 @@ dependencies = []          # the core runs on the standard library only
 [project.optional-dependencies]
 dev = ["pytest>=7", "pandas>=2", "matplotlib>=3.7", "jupyter"]
 analysis = ["matplotlib>=3.7"]   # only for the sweep-report plot (approved 2026-12-18)
+demo = ["streamlit>=1.30"]       # only for the demo app, `python -m trajauth demo` (approved 2026-12-20)
 
 [project.scripts]
 trajauth = "trajauth.cli:main"
