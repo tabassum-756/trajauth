@@ -105,7 +105,7 @@ src/trajauth/
   sandbox/checkers.py     harm and success checks (measurement only)
   authorizers/base.py     the Authorizer interface
   authorizers/baselines.py  allow-all, whitelist, call-count budget
-  authorizers/risk_budget.py  our method: expert-table prices, per-action limit, session budget
+  authorizers/risk_budget.py  our method: prices from severities set with the OWASP risk rating method (no rater study), per-action limit, session budget
   agents/scripted.py      replays a task's scripted actions
   agents/llm_agent.py     function-calling agent for any OpenAI-compatible API
   llm/client.py           standard-library HTTP client with caching and retries
