@@ -11,24 +11,25 @@ The core needs **no GPU, no paid model and no extra packages**: it runs on the P
 library. A language model is only needed to drive the agent, and you can switch between a
 scripted agent, a local model (Ollama) and free hosted APIs by changing one config file.
 
-## Status
+## Status (v1.1)
 
 | Part | State |
 | --- | --- |
 | Synthetic world, 9 tools, harm and success checks | Done, tested |
 | Provenance signals (untrusted input, data labels read) | Done, heuristic |
 | Baselines: allow-all, task whitelist, role whitelist, call-count budget | Done, tested |
-| Scripted agent (no LLM) and LLM agent (any OpenAI-compatible API) | Done, tested |
+| Scripted agent (no LLM) and LLM agent (any OpenAI-compatible API, one tool call per reply) | Done, tested |
 | JSONL logging, CLI, summary table, analysis notebook | Done |
 | Counterfactual denial labels (would a denied call have caused harm?) | Done, tested |
 | Analysis code: setting selection, RQ1a test, exact statistics, synthetic logs | Done, tested on synthetic logs |
-| Ollama pinning (Modelfiles, context check, digest check in `run`) | Code done; digests not filled in yet |
-| 4 benign + 5 attack example tasks | Done; add many more |
-| **Risk budget** (`authorizers/risk_budget.py`) | **Built before the spec freeze (exploratory, see `docs/reduced_study.md`); tested; needs `configs/harm_severity.json` filled in to run** |
+| Ollama pinning (Modelfiles, context and template checks, digest check in `run`) | Done; qwen2.5:7b digest pinned (`configs/kaggle_ollama.json`, `configs/kaggle_llm_subset.json`) |
+| 4 benign + 5 attack hand-written tasks, plus generated attack tasks (`gen-attacks`) | Done |
+| **Risk budget** (`authorizers/risk_budget.py`): per-action limit and session budget | **Done, tested. Built before the spec freeze (exploratory, see `docs/reduced_study.md`); prices from severities set with the OWASP risk rating method (no rater study), `configs/harm_severity.json`** |
+| Volume pricing, fading average, drift counter, split budget | Done, tested |
+| Attack generator, scripted sweep, sweep report | Done; scripted sweep run (61 settings x 47 tasks, `results/rq1.md` to `rq3.md`) |
+| LLM subset (qwen2.5:7b on Kaggle, 7 settings x 28 tasks) | Done: runs 1, 2 and 3; run 3 is the final run (`results/llm_subset.md`) |
 | Phase 0 spec (`docs/phase0_spec.md`) | DRAFT; open items in `docs/freeze_checklist.md` |
-| New direction: attacks on session risk memory, split budget | Built and tested: volume pricing, `fading_average`, `drift_counter`, split budget, attack generator, sweep, report. Scripted sweep done (`results/`); LLM subset ready to run on Kaggle (`notebooks/kaggle_llm_subset.ipynb`) |
-| INTACT, LLM-guard and oracle baselines | To add (use original code where it exists) |
-| LLM runs (pilot, validation, test) | None yet; qwen2.5:7b pinned (digest in `configs/kaggle_ollama.json`) |
+| INTACT, LLM-guard and oracle baselines | Not done (to add with original code where it exists) |
 
 ## Quick start
 
@@ -118,13 +119,14 @@ src/trajauth/
 tasks/benign/, tasks/attack/   one JSON file per task
 configs/                  experiment configs, harm severity table, splits, attacks, defences
 ollama/                   Modelfiles for the pinned agent models
-scripts/                  context-window and judge-prompt checks
+scripts/                  context-window, chat-template and judge-prompt checks; LLM run diagnosis
 docs/phase0_spec.md       the decisions to freeze before building the risk budget
 docs/freeze_checklist.md  what is still open in the spec
 docs/post_freeze_checklist.md  work that waits for the freeze
 docs/pilot_plan.md        the 7B pilot on Kaggle
 docs/reduced_study.md     the reduced exploratory study (superseded by novelty_plan.md)
-docs/novelty_plan.md      the current plan: attacks on session risk memory, split budget
+docs/novelty_plan.md      the plan and every dated decision: attacks on session risk memory, split budget
+results/                  summary numbers of the scripted sweep and the LLM subset (logs stay in runs/, not in git)
 docs/log_schema.md        every field in the logs
 docs/kaggle.md            running the main experiment on a free Kaggle GPU
 notebooks/                analysis only; core code stays in src/
@@ -170,21 +172,18 @@ may use the call, its `meta`, its `provenance` and the session history. It must 
 
 ## Rules for the team and for AI coding assistants
 
-Read `AGENTS.md`. In short: the risk budget waits for the frozen spec; harm checks and severity
+Read `AGENTS.md`. In short: the risk budget waits for the frozen spec (knowingly overridden for this
+exploratory study, `docs/reduced_study.md`); harm checks and severity
 weights are measurement and are not edited by whoever builds the budget; no real data, no real
 network targets, no keys in the repository; every change comes with tests.
 
-## Next steps
+## Results
 
-The current plan is `docs/novelty_plan.md`. In order:
+Start with [`results/summary.md`](results/summary.md): one page on the scripted sweep (what each
+defence stops when the agent always obeys) and the LLM subset (what qwen2.5:7b did). Details are
+in `results/rq1.md`, `rq2.md`, `rq3.md`, `tradeoff.md` and `llm_subset.md`; every method choice
+is in `docs/novelty_plan.md`.
 
-1. Volume pricing: an email's price grows with the number of records it carries.
-2. Two more ways of remembering risk, as authorizers: a fading average and a drift counter.
-3. The split budget: untrusted actions spend their own share, never the user's.
-4. A scripted attack generator for padding, staying under the allowance, and draining.
-5. A sweep over every defence and setting with scripted agents, written to CSV.
-   `python -m trajauth sweep --config configs/sweep_scripted.json`, then
-   `python -m trajauth sweep-report --run runs/<time>_sweep_scripted --out results`.
-6. Repeat a subset with one or two small models (Ollama, then Kaggle).
-
-The Phase 0 spec still needs your guide's sign-off before anything is reported as confirmatory.
+Git tags: `v1.0` is the state after LLM run 2; `v1.1` is the final state, with LLM run 3 written
+up. The study is exploratory (one seed, one model); the Phase 0 spec still needs your guide's
+sign-off before anything is reported as confirmatory.
