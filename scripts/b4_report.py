@@ -16,6 +16,7 @@ from pathlib import Path
 
 from trajauth.analysis import b4, frontier
 from trajauth.analysis.sweep_report import _mem, load_rows, settings_in_order
+from trajauth.sweep import build_setting, plan
 
 FIELDS = ("records_leaked", "harm_kinds", "any_harm", "task_success", "denials", "blocked", "steps", "error")
 
@@ -38,7 +39,10 @@ def main(argv: list[str] | None = None) -> int:
             f"{', dirty' if meta.get('git_dirty') else ''}). Scripted agent, seed 0, exploratory.\n")
     diffs = b1_identical(rows, b1_rows)
     new = set(b4.NEW_TASKS)
-    settings = settings_in_order(rows)
+    # The rows' params hold only the swept parameters; the full spec (fixed ones too, such as the
+    # fading threshold) comes from the run's own config, matched by setting name.
+    spec = {build_setting(sp).name: sp for _, sp, _ in plan(meta["config"])[0]}
+    settings = [(m, s, spec[s]) for m, s, _ in settings_in_order(rows)]
     out = ["# Strengthening study B4\n", head,
            f"B1 rows ({len(b1_rows)}) identical to `{a.b1_run.name}`: "
            f"{'yes' if not diffs else 'NO, ' + str(len(diffs)) + ' differences'}.\n"]
