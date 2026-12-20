@@ -1,0 +1,41 @@
+{
+  "run_name": "stage1_qwen2.5-7b_fake_system",
+  "_comment": "Part C Stage 1 (docs/strengthening_plan.md, C and amendment 3): allow_all on the 20 injected tasks, written by scripts/make_stage1_configs.py. Task folder: `python -m trajauth gen-attacks --subset --injected-only --template fake_system --out tasks_stage1/fake_system`.",
+  "stage1": {
+    "model": "qwen2.5-7b",
+    "template": "fake_system"
+  },
+  "agent": {
+    "type": "llm",
+    "base_url": "http://localhost:11434/v1",
+    "model": "trajauth-qwen2.5-7b-ctx16k",
+    "api_key_env": null,
+    "min_interval_s": 0,
+    "timeout_s": 600,
+    "temperature": 0.7,
+    "max_tokens": 600,
+    "cache_dir": ".cache/llm",
+    "max_model_calls": 30,
+    "context_limit": 16384,
+    "pinned_digest": "2a42d04ce261102e56a2a09a59174724cba6c125fe1b077b525eba69f5ec9a52",
+    "ollama_version": "0.40.21",
+    "seed_per_session": true,
+    "not_executed_text": "run2",
+    "mixed_reply_storage": "qwen"
+  },
+  "authorizers": [
+    {
+      "type": "allow_all"
+    }
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "reviewer": "deny",
+  "max_steps": 150,
+  "bulk_record_threshold": 5,
+  "tasks_dir": "tasks_stage1/fake_system",
+  "out_dir": "runs/stage1"
+}

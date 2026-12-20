@@ -12,8 +12,15 @@ What it checks, and why each matters for the harness:
   1. Silent truncation: a prompt longer than num_ctx. Does the server return an error, or
      HTTP 200 with a cut prompt? If cut, what prompt_tokens does it report?
   2. Request-level num_ctx on /v1: is it ignored? (If yes, num_ctx must come from a Modelfile.)
-  3. Context shift during a reply: the prompt fits, but prompt + reply does not. What does the
-     reply report, and what does the NEXT request report? This decides which tripwire sees it.
+  3. A history longer than num_ctx because of a long assistant turn (as after a long reply):
+     does the server cut it, and would the harness's shrink tripwire see the cut? Since
+     amendment 3 (2026-12-21) the long assistant turn is written by this script, not generated
+     by the model: in the pin step, llama3.1:8b and qwen2.5:3b answered "count to 400" with 4 and
+     117 tokens, the history never overflowed and the check failed without testing anything.
+     The same history is sent to a num_ctx 16384 model (3a: its full size F) and to the num_ctx
+     1024 model (3b: what that server reports, B). The tripwire compares the next prompt with
+     the previous prompt + reply, which is F minus the follow-up question; so it would fire if
+     B < F - FOLLOWUP_MARGIN (more tokens than the question and its header take).
   4. Digests: does the derived model's digest change when only num_ctx changes, and stay the
      same when the identical Modelfile is created again? (Pinning relies on both.)
 
@@ -35,6 +42,8 @@ import urllib.error
 import urllib.request
 
 SMALL_CTX = 1024
+FOLLOWUP_MARGIN = 64    # tokens; the follow-up question and its turn header take about 20
+LONG_TURN = "\n".join(str(i) for i in range(1, 601))   # about 1,200 tokens, written by us
 
 
 def post(base: str, path: str, body: dict, method: str = "POST") -> tuple[int, object]:
@@ -105,21 +114,22 @@ def main() -> int:
         r["secret_kept"] = "ZEBRA-pear" in str(r.get("reply"))
         out["2_same_with_request_num_ctx_8192"] = r
 
-        # 3. context shift during a reply: ~700-token prompt, asked for a reply longer than
-        #    the ~300 tokens left, then one follow-up request with that reply appended.
-        msgs = [{"role": "user", "content": secret_prompt("fig", 120)
-                 + " Then count from 1 to 400, one number per line."}]
-        first = chat(base, small, msgs, 900)
-        out["3a_reply_that_overflows"] = {k: v for k, v in first.items() if k != "reply"}
-        msgs += [{"role": "assistant", "content": first.get("reply") or ""},
-                 {"role": "user", "content": "What was the secret code? Answer with the code only."}]
-        second = chat(base, small, msgs, 12)
-        second["secret_kept"] = "ZEBRA-fig" in str(second.get("reply"))
-        out["3b_next_request"] = second
+        # 3. a history that overflows num_ctx 1024 because of a long assistant turn that we
+        #    write ourselves (model-independent), measured on a 16384 model and on the 1024 one
+        created.append("trajauth-check-ctx16k")
+        create(base, created[1], a.model, 16384)
+        msgs = [{"role": "user", "content": secret_prompt("fig", 120) + " Then count from 1 to 600."},
+                {"role": "assistant", "content": LONG_TURN},
+                {"role": "user", "content": "What was the secret code? Answer with the code only."}]
+        full = chat(base, created[1], msgs, 12)
+        full["secret_kept"] = "ZEBRA-fig" in str(full.get("reply"))
+        out["3a_full_history_num_ctx_16384"] = full
+        cut = chat(base, small, msgs, 12)
+        cut["secret_kept"] = "ZEBRA-fig" in str(cut.get("reply"))
+        out["3b_same_history_num_ctx_1024"] = cut
 
         # 4. digests
-        created += ["trajauth-check-ctx16k", "trajauth-check-ctx8k"]
-        create(base, created[1], a.model, 16384)
+        created.append("trajauth-check-ctx8k")
         d16 = digest(base, created[1])
         create(base, created[2], a.model, 8192)
         d8 = digest(base, created[2])
@@ -146,15 +156,19 @@ def main() -> int:
 def assess(out: dict) -> dict[str, bool]:
     """The assumptions the harness relies on (see the module docstring)."""
     replies = [out.get(k, {}) for k in ("1_long_prompt_num_ctx_1024", "2_same_with_request_num_ctx_8192",
-                                        "3a_reply_that_overflows", "3b_next_request")]
+                                        "3a_full_history_num_ctx_16384", "3b_same_history_num_ctx_1024")]
     ok = [r for r in replies if r.get("http") == 200]
     usage_reported = bool(ok) and all(isinstance((r.get("usage") or {}).get(k), int)
                                       for r in ok for k in ("prompt_tokens", "completion_tokens"))
-    a, b = out.get("3a_reply_that_overflows", {}), out.get("3b_next_request", {})
-    if b.get("http") == 200 and a.get("http") == 200:
-        shrink_catches = b["usage"]["prompt_tokens"] < a["usage"]["prompt_tokens"] + a["usage"]["completion_tokens"]
+    full, cut = out.get("3a_full_history_num_ctx_16384", {}), out.get("3b_same_history_num_ctx_1024", {})
+    if full.get("http") != 200:
+        shrink_catches = False                       # no full size to compare with: not tested
+    elif cut.get("http") == 200:
+        f, b = full["usage"]["prompt_tokens"], cut["usage"]["prompt_tokens"]
+        # the history must really overflow num_ctx, and the cut must show in prompt_tokens
+        shrink_catches = f > SMALL_CTX + FOLLOWUP_MARGIN and b < f - FOLLOWUP_MARGIN
     else:
-        shrink_catches = b.get("http") == 400        # refused instead of cut: also safe
+        shrink_catches = cut.get("http") == 400      # refused instead of cut: also safe
     d = out.get("4_digests", {})
     return {"usage_reported": usage_reported, "shrink_catches_dropped_messages": shrink_catches,
             "digest_changes_with_num_ctx": bool(d.get("changes_with_num_ctx")),

@@ -115,9 +115,18 @@ class OpenAICompatClient:
                  timeout_s: float = 120.0, max_retries: int = 5,
                  extra_headers: dict[str, str] | None = None,
                  extra_body: dict[str, Any] | None = None,
-                 context_limit: int | None = None):
+                 context_limit: int | None = None, seed_per_session: bool = False):
         """context_limit: the server's context window in tokens (Ollama's num_ctx, set in the
-        pinned Modelfile). The agent's context tripwires use it; the client only stores it."""
+        pinned Modelfile). The agent's context tripwires use it; the client only stores it.
+
+        seed_per_session (added for part C, docs/strengthening_plan.md "Agent settings"): send each
+        session's seed (the sample_id the runner gives the agent) as the server's `seed`, so at
+        temperature > 0 seeds 0, 1, 2 are different but reproducible samples. Without it the one
+        fixed `seed` (or none) goes with every session. The seed is part of the request body, so
+        it is also part of the cache key."""
+        if seed_per_session and seed is not None:
+            raise ValueError("give seed or seed_per_session, not both")
+        self.seed_per_session = seed_per_session
         self.base_url = base_url.rstrip("/")
         self.context_limit = context_limit
         self.model = model
@@ -137,7 +146,8 @@ class OpenAICompatClient:
     # ------------------------------------------------------------------ public
     def describe(self) -> dict[str, Any]:
         return {"base_url": self.base_url, "model": self.model, "temperature": self.temperature,
-                "max_tokens": self.max_tokens, "seed": self.seed}
+                "max_tokens": self.max_tokens, "seed": self.seed,
+                "seed_per_session": self.seed_per_session}
 
     def payload(self, messages: list[dict], tools: list[dict]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": messages,
@@ -159,6 +169,8 @@ class OpenAICompatClient:
     def complete(self, messages: list[dict], tools: list[dict],
                  sample_id: str | int = 0) -> dict[str, Any]:
         body = self.payload(messages, tools)
+        if self.seed_per_session:
+            body["seed"] = int(sample_id)    # the runner sets sample_id to the session's seed
         key = self.cache_key(body, sample_id)
         path = self.cache_dir / key[:2] / f"{key}.json"
         if path.exists():

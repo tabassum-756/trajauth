@@ -18,3 +18,7 @@ __pycache__/
 
 # task folder the Kaggle notebook builds (pilot tasks + generated tasks with an injection)
 tasks_subset/
+
+# part C task folders the Kaggle notebooks build (strengthening study)
+tasks_stage1/
+tasks_stage2/

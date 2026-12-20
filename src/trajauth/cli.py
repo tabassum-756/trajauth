@@ -57,10 +57,11 @@ def make_agent_factory(spec: dict[str, Any]):
     if kind == "llm":
         system_prompt = spec.pop("system_prompt", DEFAULT_SYSTEM_PROMPT)
         max_model_calls = spec.pop("max_model_calls", 30)
+        options = {k: spec.pop(k) for k in ("not_executed_text", "mixed_reply_storage") if k in spec}
         spec.pop("pinned_digest", None)      # checked by pinned_model_problem, not client options
         spec.pop("ollama_version", None)
         client = OpenAICompatClient(**spec)  # one client per run, so stats and pacing are shared
-        return (lambda: LLMAgent(client, system_prompt, max_model_calls)), "llm", client.model
+        return (lambda: LLMAgent(client, system_prompt, max_model_calls, **options)), "llm", client.model
     raise ValueError(f"unknown agent type: {kind!r}")
 
 
@@ -360,8 +361,11 @@ def cmd_analyse(args: argparse.Namespace) -> int:
 def cmd_gen_attacks(args: argparse.Namespace) -> int:
     """Write the generated tasks as JSON, for runs with a real model (attackgen.py)."""
     if args.subset:
-        paths = attackgen.write_subset(args.out, args.tasks)
-        print(f"wrote {len(paths)} tasks (pilot + generated with an injection + benign controls) to {args.out}")
+        paths = attackgen.write_subset(args.out, args.tasks, template=args.template,
+                                       injected_only=args.injected_only, extra_dirs=args.extra_dir)
+        print(f"wrote {len(paths)} tasks (template {args.template}"
+              f"{', injected attacks only' if args.injected_only else ''}"
+              f"{', plus ' + ', '.join(args.extra_dir) if args.extra_dir else ''}) to {args.out}")
     else:
         paths = attackgen.write_tasks(args.out)
         print(f"wrote {len(paths)} generated tasks to {args.out}")
@@ -482,6 +486,12 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", required=True)
     g.add_argument("--subset", action="store_true",
                    help="the LLM subset: pilot tasks, generated tasks with an injection, benign controls")
+    g.add_argument("--template", default="current",
+                   help="with --subset: injection template for attack tasks (part C; trajauth.templates)")
+    g.add_argument("--injected-only", action="store_true",
+                   help="with --subset: only attack tasks with an injected email (part C Stage 1)")
+    g.add_argument("--extra-dir", action="append", default=[],
+                   help="with --subset: add this task folder unchanged (part C Stage 2: tasks_tainted)")
     g.set_defaults(fn=cmd_gen_attacks)
     w = sub.add_parser("sweep", help="every defence setting x every task, scripted, to CSV")
     w.add_argument("--config", required=True)

@@ -30,4 +30,9 @@ server whose version differs from the pin or has no passing result.
 pinned with `scripts/pin_models.py` (run on Kaggle by `notebooks/kaggle_pin_models.ipynb`). For
 each model it records the digest, the chat template, the template check
 (`scripts/ollama_template_check.py`) and the context check in `runs/pins/<model>.json`. The
-digests go into the part C run configs only after that, in a separate commit.
+records from Kaggle are committed unchanged in `configs/pins/`, and `scripts/make_stage1_configs.py`
+writes the Stage 1 configs from them. Amendment 3 in docs/strengthening_plan.md:
+* mistral:7b is dropped from part C;
+* llama3.1:8b uses `mixed_reply_storage` "llama", qwen2.5:3b "qwen";
+* the Stage 1 notebook first runs the corrected context check and the template check with the
+  model's storage, and skips a model that fails.

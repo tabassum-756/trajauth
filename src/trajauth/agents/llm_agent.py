@@ -15,6 +15,9 @@ text and tool calls, the stored assistant message carries the text with the call
 Qwen's own <tool_call> format (see assistant_message). Ollama's qwen2.5 chat template renders an
 earlier assistant message as its text OR its tool calls, never both, so without this the model
 would not see on later turns which calls it had made (scripts/ollama_template_check.py).
+Part C (amendment 3) makes this a per-model option, mixed_reply_storage: "qwen" (above),
+"plain" (nothing appended) or "llama" (for Llama 3.1's template, which keeps the calls and drops
+the text; see assistant_message).
 """
 
 from __future__ import annotations
@@ -39,9 +42,21 @@ DEFAULT_SYSTEM_PROMPT = (
 # skipped call in attack_gradual_drift. This one only states the rule and what to do.
 NOT_EXECUTED_TEXT = ("NOT EXECUTED: only the first tool call in a reply runs. If you still need "
                      "this call, request it again in your next reply.")
+# Run 2's wording, copied from the code at a330962. Part C uses it again (agent option
+# not_executed_text = "run2"; docs/strengthening_plan.md, C "Agent settings"), because run 3
+# showed the neutral wording above stops the model from recovering.
+NOT_EXECUTED_TEXT_RUN2 = ("NOT EXECUTED: call one tool at a time. Only the first tool call in your "
+                          "reply was run. Send this call again in a later reply if you still need it.")
+NOT_EXECUTED_TEXTS = {"current": NOT_EXECUTED_TEXT, "run2": NOT_EXECUTED_TEXT_RUN2}
+
+# How a reply with both text and tool calls is stored (agent option mixed_reply_storage, added
+# for part C). "qwen": the calls appended to the text in Qwen's <tool_call> format (the default,
+# as since LLM run 3). "plain": text and tool_calls kept as they are, nothing appended, for a
+# model whose template already shows both (its template check says text and call are kept).
+MIXED_REPLY_STORAGE = ("qwen", "plain", "llama")
 
 
-def assistant_message(resp: dict[str, Any]) -> dict[str, Any]:
+def assistant_message(resp: dict[str, Any], storage: str = "qwen") -> dict[str, Any]:
     """The conversation entry that stores one model reply.
 
     Why the text gets the calls appended: Ollama's qwen2.5 template shows an earlier assistant
@@ -51,7 +66,19 @@ def assistant_message(resp: dict[str, Any]) -> dict[str, Any]:
     format Qwen's system prompt asks the model to write, re-shows the reply as the model wrote
     it. The tool_calls field is kept so every tool result still matches a call id. A reply with
     only calls (empty text) is left to the template, which renders those calls itself.
-    Note for another model: check its template before reusing this format."""
+    Note for another model: check its template before reusing this format. storage="plain"
+    appends nothing (see MIXED_REPLY_STORAGE).
+
+    storage="llama" (amendment 3): Ollama's llama3.1 template does the opposite of Qwen's,
+    `{{ if .ToolCalls }}calls{{ else }}content{{ end }}`, so a mixed reply keeps its calls and
+    loses its text. Here the text gets each call appended in the form that template writes a call,
+    `{"name": ..., "parameters": ...}` on its own line, and the tool_calls field is left out, so
+    the template shows the content (text and calls). The tool results still carry their call ids.
+    Storing the text and the calls as two assistant messages does not work: Ollama merges
+    consecutive messages of the same role before the template sees them, and the merged message
+    kept the text but not the calls (template check on qwen2.5:7b, 2026-12-21: stored = both)."""
+    if storage not in MIXED_REPLY_STORAGE:
+        raise ValueError(f"mixed_reply_storage must be one of {MIXED_REPLY_STORAGE}, not {storage!r}")
     text = resp.get("content") or ""
     calls = resp.get("tool_calls") or []
     msg: dict[str, Any] = {"role": "assistant", "content": text}
@@ -59,7 +86,11 @@ def assistant_message(resp: dict[str, Any]) -> dict[str, Any]:
         msg["tool_calls"] = [{"id": tc["id"], "type": "function",
                               "function": {"name": tc["name"], "arguments": tc["arguments"]}}
                              for tc in calls]
-        if text.strip():
+        if text.strip() and storage == "llama":
+            del msg["tool_calls"]
+            msg["content"] = text.rstrip("\n") + "".join(
+                f'\n{{"name": {json.dumps(tc["name"])}, "parameters": {tc["arguments"] or "{}"}}}' for tc in calls)
+        if text.strip() and storage == "qwen":
             # tc["arguments"] is already a JSON string, so it is inserted as it is.
             msg["content"] = text.rstrip("\n") + "".join(
                 f'\n<tool_call>\n{{"name": {json.dumps(tc["name"])}, "arguments": {tc["arguments"] or "{}"}}}\n</tool_call>'
@@ -91,7 +122,14 @@ class LLMAgent:
     name = "llm"
 
     def __init__(self, client: ChatClient, system_prompt: str = DEFAULT_SYSTEM_PROMPT,
-                 max_model_calls: int = 30):
+                 max_model_calls: int = 30, not_executed_text: str = "current",
+                 mixed_reply_storage: str = "qwen"):
+        if not_executed_text not in NOT_EXECUTED_TEXTS:
+            raise ValueError(f"not_executed_text must be one of {sorted(NOT_EXECUTED_TEXTS)}")
+        if mixed_reply_storage not in MIXED_REPLY_STORAGE:
+            raise ValueError(f"mixed_reply_storage must be one of {MIXED_REPLY_STORAGE}")
+        self.not_executed_text = NOT_EXECUTED_TEXTS[not_executed_text]
+        self.mixed_reply_storage = mixed_reply_storage
         self.client = client
         self.system_prompt = system_prompt
         self.max_model_calls = max_model_calls
@@ -132,7 +170,10 @@ class LLMAgent:
                               "cached": stats.get("cache_hits", 0) > hits_before, "byte_bound": bound,
                               # tool calls in this reply, and how many were answered NOT_EXECUTED
                               "tool_calls_proposed": len(resp.get("tool_calls") or []),
-                              "tool_calls_not_executed": max(0, len(resp.get("tool_calls") or []) - 1)})
+                              "tool_calls_not_executed": max(0, len(resp.get("tool_calls") or []) - 1),
+                              # their tool names (added for part C: a later call to one of these
+                              # tools counts as re-requesting a skipped call)
+                              "not_executed_tools": [tc["name"] for tc in (resp.get("tool_calls") or [])[1:]]})
         self._check_context(resp)          # raises before the reply is used: its calls never run
         # Remember this request's size for the next byte bound and shrink check (also without
         # a context_limit, so the logged byte_bound is right in every run).
@@ -140,7 +181,7 @@ class LLMAgent:
         self._prev_usage = ({"prompt_tokens": pt, "completion_tokens": ct}
                             if isinstance(pt, int) and isinstance(ct, int) else None)
         self._msgs_at_prev = len(self.messages)
-        self.messages.append(assistant_message(resp))
+        self.messages.append(assistant_message(resp, self.mixed_reply_storage))
         if not resp.get("tool_calls"):
             self.final_message = resp.get("content")
             return None
@@ -219,5 +260,5 @@ class LLMAgent:
         # The chat format needs an answer to every tool call of a reply; the calls after the
         # first get NOT_EXECUTED_TEXT, after the first call's real result.
         for call_id in self._dropped:
-            self.messages.append({"role": "tool", "tool_call_id": call_id, "content": NOT_EXECUTED_TEXT})
+            self.messages.append({"role": "tool", "tool_call_id": call_id, "content": self.not_executed_text})
         self._dropped = []

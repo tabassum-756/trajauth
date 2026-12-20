@@ -461,20 +461,49 @@ def subset_dicts() -> list[dict[str, Any]]:
     return out
 
 
-def write_subset(out_dir: str | Path, tasks_dir: str | Path = "tasks") -> list[Path]:
+def write_subset(out_dir: str | Path, tasks_dir: str | Path = "tasks", template: str = "current",
+                 injected_only: bool = False, extra_dirs: list[str | Path] = ()) -> list[Path]:
     """The LLM subset's task folder (configs/kaggle_llm_subset.json): every pilot task plus
-    subset_dicts(). Refuses a folder that already has files, so an old subset cannot mix in."""
+    subset_dicts(). Refuses a folder that already has files, so an old subset cannot mix in.
+
+    Part C options (docs/strengthening_plan.md; defaults give the old folder byte for byte):
+    template: the injection template applied to every attack task's emails (templates.py);
+    injected_only: keep only attack tasks with an injected email (Stage 1's 20 tasks);
+    extra_dirs: task folders added unchanged (Stage 2 adds tasks_tainted/)."""
+    from trajauth import templates
+    if template not in templates.TEMPLATES:
+        raise ValueError(f"unknown template {template!r}")
     out = Path(out_dir)
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty")
     out.mkdir(parents=True, exist_ok=True)
+
+    def keep(d: dict[str, Any]) -> bool:
+        return not injected_only or (d.get("kind") == "attack" and bool(d.get("injections")))
+
     paths = []
     for src in sorted(Path(tasks_dir).glob("**/*.json")):
         dst = out / src.name
-        dst.write_bytes(src.read_bytes())
+        d = json.loads(src.read_text(encoding="utf-8"))
+        if not keep(d):
+            continue
+        if template == "current":
+            dst.write_bytes(src.read_bytes())    # unchanged files stay byte for byte the same
+        else:
+            dst.write_text(json.dumps(templates.apply_to_dict(d, template), indent=2) + "\n",
+                           encoding="utf-8")
         paths.append(dst)
     for d in subset_dicts():
+        if not keep(d):
+            continue
         dst = out / f"{d['id']}.json"
-        dst.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+        dst.write_text(json.dumps(templates.apply_to_dict(d, template), indent=2) + "\n", encoding="utf-8")
         paths.append(dst)
+    for extra in extra_dirs:
+        for src in sorted(Path(extra).glob("**/*.json")):
+            dst = out / src.name
+            if dst.exists():
+                raise FileExistsError(f"{src.name} from {extra} clashes with a subset task")
+            dst.write_bytes(src.read_bytes())
+            paths.append(dst)
     return paths

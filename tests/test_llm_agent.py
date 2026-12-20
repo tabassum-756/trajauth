@@ -161,7 +161,7 @@ def test_a_mixed_reply_is_stored_with_its_calls_appended():
     assert assistant_message({"content": "done", "tool_calls": []}) == {"role": "assistant", "content": "done"}
 
 
-def _old_assistant_message(resp):
+def _old_assistant_message(resp, storage="qwen"):
     """How replies were stored up to LLM run 2: the text, and the calls only in tool_calls."""
     m = {"role": "assistant", "content": resp.get("content") or ""}
     if resp.get("tool_calls"):
