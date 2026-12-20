@@ -9,8 +9,8 @@ Synthetic data only: the sandbox's fake office, `.test` and `.example` addresses
 * `scripted/`: 10 scripted sessions chosen for the demo script (docs/demo.md), re-run with the
   normal runner and logger, because the sweep keeps one CSV row per session and not the steps.
   The script checks each re-run against its `sweep.csv` row (records leaked, harm, success,
-  denials) and stops on any difference; `tests/test_demo_model.py` checks it again. Re-run from
-  commit 95df386 plus the uncommitted demo files (hence `git_dirty` true in its logs); the
-  harness code was the same as at v1.1.
+  denials) and stops on any difference; `tests/test_demo_model.py` checks it again. Re-run at
+  commit 9fa3d79 from a clean tree (`git_dirty` false in its logs); the harness code is the
+  same as at v1.1.
 * `llm_run3/`: 4 sessions of LLM run 3 (`20261220-040015_kaggle_llm_subset`, commit b104a29),
   their lines copied unchanged from the run's `actions.jsonl` and `sessions.jsonl`.

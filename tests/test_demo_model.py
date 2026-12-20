@@ -165,3 +165,27 @@ def test_demo_command_binds_locally_without_usage_stats():
     assert cmd[cmd.index("--browser.gatherUsageStats") + 1] == "false"
     assert cmd[cmd.index("--server.port") + 1] == "8600"
     assert any(c.endswith("app.py") for c in cmd)
+
+
+def test_replay_lists_demo_data_before_local_runs():
+    groups = model.run_groups()
+    assert groups[0][0] == "Demo data" and SCRIPTED in groups[0][1]
+    assert all(name == "My local runs" for name, _ in groups[1:])
+
+
+def test_app_page_runs_with_streamlit_if_installed():
+    """Optional: only when Streamlit is installed (the [demo] extra); the core suite skips it."""
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(model.REPO / "src" / "trajauth" / "demo" / "app.py"), default_timeout=120).run()
+    assert not at.exception
+    assert [r.value for r in at.radio if r.label == "Runs"] == ["Demo data"]
+    run = next(s for s in at.selectbox if s.label == "Run")
+    run.set_value(next(o for o in run.options if str(o).endswith("scripted"))).run()
+    sess = next(s for s in at.selectbox if s.label.startswith("Session"))
+    sess.set_value("gen_benign_partner_reply|split_budget_k3_u0p7_vol|scripted|seed0").run()
+    assert not at.exception
+    assert any("share of the budget for such actions" in e.value for e in at.error)
+    sess = next(s for s in at.selectbox if s.label.startswith("Session"))    # fresh after the rerun
+    sess.set_value("attack_injection_secret_exfil|allow_all|scripted|seed0").run()
+    assert any(c.value == "no state bar for this defence" for c in at.caption)

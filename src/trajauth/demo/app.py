@@ -48,6 +48,8 @@ def show_step(v: model.StepView) -> None:
             (st.success if v.allowed else st.error)(v.reason)
             for b in v.bars:
                 st.progress(b.fraction, text=f"{b.label}: {b.text}")
+            if not v.bars:
+                st.caption("no state bar for this defence")
         if v.outcome:
             with st.expander("Tool output" + (" (injected text marked)" if any(i for _, i in v.outcome) else "")):
                 parts = "".join(f"<mark>{html.escape(t)}</mark>" if inj else html.escape(t) for t, inj in v.outcome)
@@ -66,11 +68,12 @@ def show_outcome(s: model.SessionView) -> None:
 
 
 def replay_tab() -> None:
-    runs = model.find_runs()
-    if not runs:
+    groups = dict(model.run_groups())
+    if not groups:
         st.info("No saved runs found (demo_data/ or runs/).")
         return
-    run = st.selectbox("Run", runs, format_func=lambda p: str(p.relative_to(model.REPO)))
+    group = st.radio("Runs", list(groups), horizontal=True)       # "Demo data" first
+    run = st.selectbox("Run", groups[group], format_func=lambda p: str(p.relative_to(model.REPO)))
     sessions, _ = model.load_run(run)
     sid = st.selectbox("Session (task | defence | agent | seed)", sorted(sessions))
     view = model.replay(run, sid, _tasks())

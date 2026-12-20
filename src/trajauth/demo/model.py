@@ -226,6 +226,13 @@ def find_runs(roots: list[Path] | None = None) -> list[Path]:
     return list(dict.fromkeys(found))
 
 
+def run_groups() -> list[tuple[str, list[Path]]]:
+    """Saved runs for the replay list: the committed demo data first, then the user's own
+    runs/ under their own heading (a heading with no runs is left out)."""
+    groups = [("Demo data", find_runs([DEMO_DATA])), ("My local runs", find_runs([REPO / "runs"]))]
+    return [(name, runs) for name, runs in groups if runs]
+
+
 def _jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 

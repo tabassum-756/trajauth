@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "run_name": "demo_scripted",
-  "started_at": "20261220-121347",
-  "git_commit": "95df386",
-  "git_dirty": true,
+  "started_at": "20261220-122621",
+  "git_commit": "9fa3d79",
+  "git_dirty": false,
   "accelerator": null,
   "python": "3.11.0",
   "platform": "Windows-10-10.0.26300-SP0",
