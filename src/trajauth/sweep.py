@@ -63,16 +63,22 @@ def expand(entry: dict[str, Any]) -> list[tuple[str, dict[str, Any], dict[str, A
 
 
 def load_sweep_tasks(cfg: dict[str, Any]) -> tuple[list[Task], dict[str, dict[str, Any]]]:
-    """The pilot tasks plus (optionally) the generated ones; and each task's generator info."""
+    """The pilot tasks, (optionally) the generated ones and any extra_tasks_dirs; and each
+    generated task's generator info."""
     tasks = load_tasks(cfg.get("tasks_dir", "tasks"))
     info: dict[str, dict[str, Any]] = {}
     if cfg.get("include_generated", True):
         for d in generate_dicts():
             tasks.append(Task.from_dict(d, source_path="attackgen"))
             info[d["id"]] = d["generator"]
+    # Optional folders of extra tasks, kept out of tasks/ so no other config picks them up
+    # (added 2026-12-20 for docs/strengthening_plan.md B4.5). Appended last: earlier rows keep
+    # their order.
+    for extra in cfg.get("extra_tasks_dirs", []):
+        tasks.extend(load_tasks(extra))
     ids = [t.id for t in tasks]
     if len(ids) != len(set(ids)):
-        raise ValueError("a generated task id clashes with a task in tasks/")
+        raise ValueError("a task id appears twice (tasks/, generated, or an extra_tasks_dirs folder)")
     return tasks, info
 
 

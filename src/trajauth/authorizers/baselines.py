@@ -9,6 +9,8 @@
                       budget must beat this to show that pricing matters.
 * TaintDeny         - denies every non-read call influenced by an outside email
                       (added 2026-12-20, docs/strengthening_plan.md B1).
+* TaintBudget       - TaintDeny plus a single risk budget for the calls it lets
+                      through (added 2026-12-20, docs/strengthening_plan.md B4.3).
 
 Further baselines to add once their code is available:
 * INTACT (use the authors' released artifact, do not re-implement from memory);
@@ -74,6 +76,51 @@ class TaintDeny(Authorizer):
         if provenance.get("tainted") is False:
             return Decision(Verdict.ALLOW, "not influenced by outside content")
         return Decision(Verdict.DENY, "influenced by outside content, and it is not a read")
+
+
+class TaintBudget(Authorizer):
+    """The taint_deny rule, plus a single risk budget of k c_ref for everything it lets through.
+
+    Added 2026-12-20 (docs/strengthening_plan.md, amendment 1, B4.3). A tainted non-read call is
+    denied outright, never priced and never charged. Every other call goes to an unchanged
+    RiskBudgetAuthorizer (volume pricing by default), which prices it and charges it if allowed.
+
+    Why not the split budget with user_share = 1.0? Its untrusted share is then 0, but it denies
+    only when cost > remaining, so a tainted call priced at 0 (a write, an internal send, a send
+    after only public or internal reads) still passes. Here every tainted non-read is denied."""
+
+    def __init__(self, budget_k: float = 3.0, volume_pricing: bool = True,
+                 severities: dict[str, float] | None = None, severity_file: str | None = None):
+        from trajauth.authorizers.risk_budget import DEFAULT_SEVERITY_FILE, RiskBudgetAuthorizer
+        self.budget = RiskBudgetAuthorizer(budget_k=budget_k, severities=severities,
+                                           severity_file=severity_file or DEFAULT_SEVERITY_FILE,
+                                           volume_pricing=volume_pricing)
+        self.budget_k, self.c_ref = self.budget.budget_k, self.budget.c_ref
+        k = f"{self.budget_k:g}".replace(".", "p")
+        self.name = f"taint_budget_k{k}" + ("_vol" if volume_pricing else "")
+        self.reset()
+
+    def reset(self) -> None:
+        self.budget.reset()
+        self.taint_denied = False   # was the last call denied by the taint rule (not priced)?
+
+    def decide(self, call: ToolCall, meta: dict[str, Any], provenance: dict[str, Any],
+               ctx: AuthContext) -> Decision:
+        if meta.get("operation") != "read" and provenance.get("tainted") is not False:
+            self.taint_denied = True
+            return Decision(Verdict.DENY, "influenced by outside content, and it is not a read")
+        self.taint_denied = False
+        return self.budget.decide(call, meta, provenance, ctx)
+
+    def state(self) -> dict[str, Any]:
+        s = self.budget.state()
+        if self.taint_denied:   # the budget never saw this call: report no price, nothing charged
+            s = {"cost": None, "row": None, "denied_by": "taint",
+                 "spent": s["spent"], "remaining": s["remaining"]}
+        return s
+
+    def describe(self) -> dict[str, Any]:
+        return {**self.budget.describe(), "name": self.name, "rule": "deny tainted non-reads"}
 
 
 class CallCountBudget(Authorizer):

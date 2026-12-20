@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from trajauth.authorizers.base import AuthContext, Authorizer
-from trajauth.authorizers.baselines import AllowAll, CallCountBudget, TaintDeny, ToolWhitelist
+from trajauth.authorizers.baselines import AllowAll, CallCountBudget, TaintBudget, TaintDeny, ToolWhitelist
 from trajauth.authorizers.memory import DriftCounter, FadingAverage
 from trajauth.authorizers.risk_budget import RiskBudgetAuthorizer
 from trajauth.authorizers.split_budget import SplitBudgetAuthorizer
 
 __all__ = ["AuthContext", "Authorizer", "AllowAll", "ToolWhitelist", "CallCountBudget",
-           "TaintDeny", "RiskBudgetAuthorizer", "FadingAverage", "DriftCounter",
+           "TaintDeny", "TaintBudget", "RiskBudgetAuthorizer", "FadingAverage", "DriftCounter",
            "SplitBudgetAuthorizer", "build_authorizer"]
 
 
@@ -26,6 +26,8 @@ def build_authorizer(spec: dict[str, Any]) -> Authorizer:
         auth = ToolWhitelist(**spec)
     elif kind == "taint_deny":
         auth = TaintDeny()
+    elif kind == "taint_budget":
+        auth = TaintBudget(**spec)
     elif kind == "call_budget":
         auth = CallCountBudget(**spec)
     elif kind == "risk_budget":

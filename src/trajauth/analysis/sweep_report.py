@@ -38,9 +38,12 @@ ATTACK_HEADERS = {"ordinary": "ordinary attacks", "padding": "padding (n=0..10)"
                   "bulk_exfiltration": "bulk (10 in one email)"}
 MEMORY_ORDER = ["none", "per_action_limit", "call_count", "fading_average", "fading_average_scaled",
                 "drift_counter", "single_budget", "single_budget_novol", "split_budget",
-                "taint_deny", "oracle"]   # the last two: strengthening study B1 (2026-12-20)
-# How a memory type is named in the tables: the oracle is a reference, not a defence.
-MEMORY_LABELS = {"oracle": "oracle (reference, not a defence)"}
+                "taint_deny", "oracle",   # strengthening study B1 (2026-12-20)
+                "taint_budget", "split_budget_u1"]   # strengthening study B4 (2026-12-20)
+# How a memory type is named in the tables: the oracle is a reference, not a defence; the split
+# budget at u = 1.0 is run only to compare with taint_budget (B4.3).
+MEMORY_LABELS = {"oracle": "oracle (reference, not a defence)",
+                 "split_budget_u1": "split_budget u=1.0 (comparison)"}
 
 
 def _mem(memory: str) -> str:

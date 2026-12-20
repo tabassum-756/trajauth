@@ -74,4 +74,4 @@ def test_oracle_is_built_per_session_by_the_sweep_only(all_tasks):
 def test_reports_label_the_oracle_as_a_reference():
     assert sweep_report._mem("oracle") == "oracle (reference, not a defence)"
     assert "not a defence" in sweep_report.CURVE_NAMES["oracle"]
-    assert sweep_report.MEMORY_ORDER[-2:] == ["taint_deny", "oracle"]
+    assert {"taint_deny", "oracle", "taint_budget", "split_budget_u1"} <= set(sweep_report.MEMORY_ORDER)

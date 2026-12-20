@@ -1,0 +1,154 @@
+{
+  "run_name": "sweep_b4",
+  "_comment": "Strengthening study B4 (docs/strengthening_plan.md, amendment 1): the B1 grid (configs/sweep_strengthening.json) plus taint_budget and, as a comparison, the split budget at user_share 1.0, on the 47 B1 tasks plus the five legitimately tainted benign tasks in tasks_tainted/.",
+  "seed": 0,
+  "max_steps": 300,
+  "bulk_record_threshold": 5,
+  "reviewer": "deny",
+  "tasks_dir": "tasks",
+  "include_generated": true,
+  "defences": [
+    {
+      "memory": "none",
+      "type": "allow_all"
+    },
+    {
+      "memory": "per_action_limit",
+      "type": "risk_budget",
+      "limit": [
+        "strict",
+        "loose"
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "call_count",
+      "type": "call_budget",
+      "max_calls": [
+        2,
+        4,
+        6,
+        7,
+        9
+      ],
+      "label": "call_count_{max_calls}"
+    },
+    {
+      "memory": "fading_average",
+      "type": "fading_average",
+      "threshold": 0.5,
+      "decay": [
+        0.5,
+        0.7,
+        0.8,
+        0.9,
+        0.95,
+        0.99
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "fading_average_scaled",
+      "type": "fading_average",
+      "trip_risk": 3,
+      "decay": [
+        0.5,
+        0.7,
+        0.8,
+        0.9,
+        0.95,
+        0.99
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "drift_counter",
+      "type": "drift_counter",
+      "allowance": [
+        0.1,
+        0.2,
+        0.3,
+        0.5,
+        1.0
+      ],
+      "alarm": [
+        1,
+        2
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "single_budget",
+      "type": "risk_budget",
+      "budget_k": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "single_budget_novol",
+      "type": "risk_budget",
+      "budget_k": 3,
+      "volume_pricing": false
+    },
+    {
+      "memory": "split_budget",
+      "type": "split_budget",
+      "budget_k": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "user_share": [
+        0.5,
+        0.6,
+        0.7,
+        0.8,
+        0.9
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "taint_deny",
+      "type": "taint_deny"
+    },
+    {
+      "memory": "oracle",
+      "type": "oracle"
+    },
+    {
+      "memory": "taint_budget",
+      "type": "taint_budget",
+      "budget_k": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "volume_pricing": true
+    },
+    {
+      "memory": "split_budget_u1",
+      "type": "split_budget",
+      "budget_k": [
+        1,
+        2,
+        3,
+        5,
+        8
+      ],
+      "user_share": 1.0,
+      "volume_pricing": true
+    }
+  ],
+  "extra_tasks_dirs": [
+    "tasks_tainted"
+  ]
+}
