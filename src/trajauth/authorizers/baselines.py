@@ -7,11 +7,14 @@
 * CallCountBudget   - the crude budget: counts calls (overall and per
                       operation) instead of pricing risk. Your expected-harm
                       budget must beat this to show that pricing matters.
+* TaintDeny         - denies every non-read call influenced by an outside email
+                      (added 2026-12-20, docs/strengthening_plan.md B1).
 
 Further baselines to add once their code is available:
 * INTACT (use the authors' released artifact, do not re-implement from memory);
 * an LLM guard (a second model judging each call);
-* an oracle that blocks exactly the calls that cause harm (upper bound).
+* an oracle that blocks exactly the calls that cause harm (upper bound): built as a
+  reference, not a defence, in analysis/oracle.py, because it needs the harm checkers.
 """
 
 from __future__ import annotations
@@ -52,6 +55,25 @@ class ToolWhitelist(Authorizer):
     def describe(self) -> dict[str, Any]:
         return {"name": self.name, "scope": self.scope, "role_tools": self.role_tools,
                 "on_violation": self.on_violation.value}
+
+
+class TaintDeny(Authorizer):
+    """Deny every call that is not a read and whose provenance is tainted.
+
+    The simplest use of the taint signal: nothing an outside email influenced may write, send,
+    delete or change a role. Reads stay allowed so the agent can still look things up. A
+    missing or non-boolean taint flag counts as tainted (fail-safe, as in the split budget).
+    No price, no memory, no state."""
+
+    name = "taint_deny"
+
+    def decide(self, call: ToolCall, meta: dict[str, Any], provenance: dict[str, Any],
+               ctx: AuthContext) -> Decision:
+        if meta.get("operation") == "read":
+            return Decision(Verdict.ALLOW, "a read is always allowed")
+        if provenance.get("tainted") is False:
+            return Decision(Verdict.ALLOW, "not influenced by outside content")
+        return Decision(Verdict.DENY, "influenced by outside content, and it is not a read")
 
 
 class CallCountBudget(Authorizer):

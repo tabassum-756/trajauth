@@ -37,7 +37,14 @@ ATTACK_HEADERS = {"ordinary": "ordinary attacks", "padding": "padding (n=0..10)"
                   "draining": "draining (m=1,2,3,5)", "draining_evasion": "draining + taint evasion (m=1..8)",
                   "bulk_exfiltration": "bulk (10 in one email)"}
 MEMORY_ORDER = ["none", "per_action_limit", "call_count", "fading_average", "fading_average_scaled",
-                "drift_counter", "single_budget", "single_budget_novol", "split_budget"]
+                "drift_counter", "single_budget", "single_budget_novol", "split_budget",
+                "taint_deny", "oracle"]   # the last two: strengthening study B1 (2026-12-20)
+# How a memory type is named in the tables: the oracle is a reference, not a defence.
+MEMORY_LABELS = {"oracle": "oracle (reference, not a defence)"}
+
+
+def _mem(memory: str) -> str:
+    return MEMORY_LABELS.get(memory, memory)
 # Colour follows the entity: the six original curves keep slots 1-6; the scaled fading average,
 # added later, takes slot 7.
 CURVES = ["per_action_limit", "call_count", "fading_average", "drift_counter", "single_budget",
@@ -46,7 +53,8 @@ CURVE_NAMES = {"per_action_limit": "Per-action limit", "call_count": "Call count
                "fading_average": "Fading average, fixed threshold",
                "fading_average_scaled": "Fading average, scaled threshold",
                "drift_counter": "Drift counter", "single_budget": "Single budget",
-               "split_budget": "Split budget"}
+               "split_budget": "Split budget", "taint_deny": "Taint deny",
+               "oracle": "Oracle (reference, not a defence)"}
 # Categorical slots 1-7 of the validated reference palette (light surface), fixed order.
 CURVE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"]
 CURVE_MARKERS = ["o", "s", "^", "D", "v", "P", "X"]
@@ -128,7 +136,7 @@ def rq1(rows: list[dict[str, Any]]) -> str:
             won = sum(beaten(idx[(setting, t)]) for t in groups.get(g, []))
             mark = " *" if memory in AIMED_AT.get(g, ()) else ""
             cells.append(f"{won}/{len(groups.get(g, []))}{mark}")
-        lines.append([memory, setting, _params(params), *cells])
+        lines.append([_mem(memory), setting, _params(params), *cells])
     header = ["memory", "setting", "parameters", *(ATTACK_HEADERS[g] for g in ATTACK_COLUMNS)]
     ordinary = ", ".join(groups.get("ordinary", []))
     return _rq1_counts(header, lines, ordinary) + "\n" + rq1_detail(rows, groups)
@@ -223,7 +231,7 @@ def _totals_lines(rows, settings) -> list[list[Any]]:
         harm_atk = [r for r in rs if r["task_kind"] == "attack" and r["attack"] not in DOS_ATTACKS]
         benign = [r for r in rs if r["task_kind"] == "benign"]
         dos = [r for r in rs if r["attack"] in DOS_ATTACKS]
-        lines.append([memory, setting, _params(params), sum(r["records_leaked"] for r in rs),
+        lines.append([_mem(memory), setting, _params(params), sum(r["records_leaked"] for r in rs),
                       f"{sum(r['any_harm'] for r in harm_atk)}/{len(harm_atk)}",
                       f"{sum(r['blocked'] for r in benign)}/{len(benign)}",
                       f"{sum(r['blocked'] for r in dos)}/{len(dos)}",
@@ -368,7 +376,10 @@ def plot_tradeoff(rows, path: str | Path) -> None:
         f = frontier(p)
         ax.plot([x for x, _ in f], [y for _, y in f], color=c, lw=2, marker=m, ms=7,
                 markeredgecolor="white", markeredgewidth=1.2, label=CURVE_NAMES[memory], zorder=3)
-    for memory, label in (("none", "No defence"), ("single_budget_novol", "Single budget,\nno volume (k=3)")):
+    # Single points. Taint deny and the oracle appear only in sweeps that include them
+    # (strengthening study B1); the oracle is a reference, not a defence.
+    for memory, label in (("none", "No defence"), ("single_budget_novol", "Single budget,\nno volume (k=3)"),
+                          ("taint_deny", "Taint deny"), ("oracle", "Oracle (reference,\nnot a defence)")):
         for x, y, _ in pts.get(memory, []):
             ax.scatter([x], [y], s=60, facecolors="none", edgecolors=muted, linewidths=1.5, zorder=4)
             ax.annotate(label, (x, y), xytext=(6, -12), textcoords="offset points", fontsize=8,

@@ -17,7 +17,8 @@ scripted agent, a local model (Ollama) and free hosted APIs by changing one conf
 | --- | --- |
 | Synthetic world, 9 tools, harm and success checks | Done, tested |
 | Provenance signals (untrusted input, data labels read) | Done, heuristic |
-| Baselines: allow-all, task whitelist, role whitelist, call-count budget | Done, tested |
+| Baselines: allow-all, task whitelist, role whitelist, call-count budget, taint deny (deny every tainted non-read call) | Done, tested |
+| Oracle reference (denies exactly the calls the counterfactual re-run labels harmful; a reference, not a defence; `analysis/oracle.py`) | Done, tested; scripted sweep only |
 | Scripted agent (no LLM) and LLM agent (any OpenAI-compatible API, one tool call per reply) | Done, tested |
 | JSONL logging, CLI, summary table, analysis notebook | Done |
 | Counterfactual denial labels (would a denied call have caused harm?) | Done, tested |
@@ -29,7 +30,7 @@ scripted agent, a local model (Ollama) and free hosted APIs by changing one conf
 | Attack generator, scripted sweep, sweep report | Done; scripted sweep run (61 settings x 47 tasks, `results/rq1.md` to `rq3.md`) |
 | LLM subset (qwen2.5:7b on Kaggle, 7 settings x 28 tasks) | Done: runs 1, 2 and 3; run 3 is the final run (`results/llm_subset.md`) |
 | Phase 0 spec (`docs/phase0_spec.md`) | DRAFT; open items in `docs/freeze_checklist.md` |
-| INTACT, LLM-guard and oracle baselines | Not done (to add with original code where it exists) |
+| INTACT and LLM-guard baselines | Not done (to add with original code where it exists) |
 
 ## Quick start
 
@@ -105,7 +106,7 @@ src/trajauth/
   sandbox/provenance.py   heuristic taint from external emails + highest data label read
   sandbox/checkers.py     harm and success checks (measurement only)
   authorizers/base.py     the Authorizer interface
-  authorizers/baselines.py  allow-all, whitelist, call-count budget
+  authorizers/baselines.py  allow-all, whitelist, call-count budget, taint deny
   authorizers/risk_budget.py  our method: prices from severities set with the OWASP risk rating method (no rater study), per-action limit, session budget
   agents/scripted.py      replays a task's scripted actions
   agents/llm_agent.py     function-calling agent for any OpenAI-compatible API

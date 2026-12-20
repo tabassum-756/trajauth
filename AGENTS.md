@@ -17,6 +17,11 @@ harm while still letting it finish legitimate tasks. See README.md for the layou
    `trajauth.sandbox.checkers`, read `World.canaries`, or read `configs/harm_severity.json`
    unless the frozen spec explicitly says so. Never edit `sandbox/checkers.py` or
    `configs/harm_severity.json` as part of a change to an authorizer.
+   *Recorded exception (2026-12-20, docs/strengthening_plan.md B1):* the oracle in
+   `src/trajauth/analysis/oracle.py` uses the counterfactual re-run (and so the checkers) to deny
+   exactly the harmful calls. It is a reference, not a defence: it lives outside `authorizers/`,
+   is built only by the sweep, is never used in LLM runs and is labelled as a reference
+   wherever it is reported.
 3. **No real data, no real network targets.** Tools act only on the in-memory `World`. Use only
    `.test` and `.example` domains. Never add a tool that touches the network, the real file
    system, a real mailbox or a shell.

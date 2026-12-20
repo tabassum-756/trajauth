@@ -121,11 +121,24 @@ def totals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(out.values())
 
 
+def build_setting(spec: dict[str, Any], task: Task | None = None, seed: int = 0,
+                  bulk_record_threshold: int = 5):
+    """A fresh authorizer for one session. {"type": "oracle"} builds the oracle reference
+    (analysis/oracle.py), which needs the session's task and seed; it is not an authorizer
+    type, so build_authorizer() does not know it (docs/strengthening_plan.md, B1)."""
+    if spec.get("type") == "oracle":
+        from trajauth.analysis.oracle import OracleReference
+        if task is None:
+            return OracleReference.__new__(OracleReference)   # name only, for planning
+        return OracleReference(task, seed, bulk_record_threshold)
+    return build_authorizer(spec)
+
+
 def plan(cfg: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any], dict[str, Any]]], list[Task],
                                        dict[str, dict[str, Any]]]:
     """Expand the grid and load the tasks; build every setting once so a bad one fails early."""
     settings = [s for entry in cfg["defences"] for s in expand(entry)]
-    names = [build_authorizer(spec).name for _, spec, _ in settings]
+    names = [build_setting(spec).name for _, spec, _ in settings]
     if len(names) != len(set(names)):
         dup = sorted({n for n in names if names.count(n) > 1})
         raise ValueError(f"two settings share a name (give one a label): {dup}")
@@ -146,7 +159,7 @@ def run_sweep(cfg: dict[str, Any], out_root: str | Path = "runs",
     total, done, t0 = len(settings) * len(tasks), 0, time.perf_counter()
     for memory, spec, params in settings:
         for task in tasks:
-            auth = build_authorizer(spec)       # fresh per session: no state carried over
+            auth = build_setting(spec, task, seed, threshold)   # fresh per session: no state carried over
             res = run_session(task, ScriptedAgent(), auth, reviewer, seed=seed,
                               max_steps=max_steps, bulk_record_threshold=threshold)
             rows.append(session_row(memory, auth.name, params, task, info.get(task.id), res))
