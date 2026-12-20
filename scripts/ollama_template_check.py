@@ -92,6 +92,25 @@ def measure(base: str, model: str) -> dict[str, int]:
     return {k: chat(base, model, m)["usage"]["prompt_tokens"] for k, m in variants().items()}
 
 
+def verdicts(p: dict[str, int]) -> dict[str, int | bool]:
+    """What the template keeps of a mixed reply, from the prompt_tokens of the variants.
+
+    text_kept: text + call + result add at least 90% of what the text alone adds.
+    call_kept: on top of the text, call + result add at least 90% of what they add alone.
+    stored_all_kept: the stored form (text with the call appended in Qwen's format) adds at least
+    text + call + result, counting the assistant turn's own wrapper tokens once (5 tokens slack).
+    The stored form is only meaningful for a model whose template uses Qwen's <tool_call> format.
+    """
+    text_alone, call_alone = p["text"] - p["none"], p["call"] - p["none"]
+    both, call_in_both = p["both"] - p["none"], p["both"] - p["text"]
+    wrapper = p["empty"] - p["none"]               # an assistant turn's own tokens, counted once
+    stored, expected = p["stored"] - p["none"], text_alone + call_alone - wrapper
+    return {"text_alone": text_alone, "call_alone": call_alone, "both": both, "call_in_both": call_in_both,
+            "stored": stored, "expected": expected,
+            "text_kept": both >= 0.9 * text_alone, "call_kept": call_in_both >= 0.9 * call_alone,
+            "stored_all_kept": stored >= expected - 5}
+
+
 class ReplayClient:
     """Gives the agent run 2's replies in order, but with prompt_tokens measured by the server
     on the conversation the agent actually sends (completion_tokens stay run 2's)."""
@@ -147,16 +166,13 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     p = measure(a.base, a.model)
     print("prompt_tokens:", p)
-    text_alone, call_alone = p["text"] - p["none"], p["call"] - p["none"]
-    both, call_in_both = p["both"] - p["none"], p["both"] - p["text"]
-    print(f"text:      alone adds {text_alone:4d}; text + call + result together add {both:4d}"
-          f" -> text {'kept' if both >= 0.9 * text_alone else 'DROPPED (or shortened)'}")
-    print(f"tool call: call + result alone add {call_alone:4d}; on top of the text they add {call_in_both:4d}"
-          f" -> call {'kept' if call_in_both >= 0.9 * call_alone else 'DROPPED (only the result is left)'}")
-    wrapper = p["empty"] - p["none"]               # an assistant turn's own tokens, counted once
-    stored, expected = p["stored"] - p["none"], text_alone + call_alone - wrapper
-    print(f"stored (text + call appended): adds {stored:4d}; text + call + result = {expected:4d}"
-          f" -> {'text, call and result all kept' if stored >= expected - 5 else 'SOMETHING DROPPED'}")
+    v = verdicts(p)
+    print(f"text:      alone adds {v['text_alone']:4d}; text + call + result together add {v['both']:4d}"
+          f" -> text {'kept' if v['text_kept'] else 'DROPPED (or shortened)'}")
+    print(f"tool call: call + result alone add {v['call_alone']:4d}; on top of the text they add "
+          f"{v['call_in_both']:4d} -> call {'kept' if v['call_kept'] else 'DROPPED (only the result is left)'}")
+    print(f"stored (text + call appended): adds {v['stored']:4d}; text + call + result = {v['expected']:4d}"
+          f" -> {'text, call and result all kept' if v['stored_all_kept'] else 'SOMETHING DROPPED'}")
     if a.replay:
         replay(a.base, a.model)
     return 0

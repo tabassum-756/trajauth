@@ -23,3 +23,11 @@ The Ollama server version is pinned too (`agent.ollama_version`; install it with
 `python scripts/ollama_context_check.py --model <base model>` on each machine: it must print
 PASS, and it writes `runs/ollama_checks/<version>.json`. Validation and test runs refuse a
 server whose version differs from the pin or has no passing result.
+
+## Part C models (strengthening study, 2026-12-20)
+
+`trajauth-llama3.1-8b-ctx16k`, `trajauth-mistral-7b-ctx16k` and `trajauth-qwen2.5-3b-ctx16k` are
+pinned with `scripts/pin_models.py` (run on Kaggle by `notebooks/kaggle_pin_models.ipynb`). For
+each model it records the digest, the chat template, the template check
+(`scripts/ollama_template_check.py`) and the context check in `runs/pins/<model>.json`. The
+digests go into the part C run configs only after that, in a separate commit.
