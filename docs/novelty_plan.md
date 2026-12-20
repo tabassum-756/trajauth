@@ -41,8 +41,8 @@ hand); the risk graph and look-ahead (not in this study).
 
 ## Pricing (shared by every priced defence)
 
-Every priced defence sees **the same price for each call**, from the existing expert table
-(spec 1.1 and 1.7) plus the volume change below, computed by one shared pricing object. They
+Every priced defence sees **the same price for each call**, from the existing table
+(spec 1.1 and 1.7; severities set with the OWASP risk rating method (no rater study)) plus the volume change below, computed by one shared pricing object. They
 differ only in how they remember risk over the session, so a difference in results comes from
 the memory, which is what RQ2 asks about. Five of the six defences are priced; the call-count
 defence is the exception by design (it counts calls and never sees a price), and is kept as the
