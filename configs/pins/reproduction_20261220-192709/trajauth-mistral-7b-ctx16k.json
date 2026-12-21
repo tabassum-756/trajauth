@@ -1,0 +1,109 @@
+{
+  "model": "trajauth-mistral-7b-ctx16k",
+  "base_model": "mistral:7b",
+  "modelfile": "ollama/trajauth-mistral-7b-ctx16k.Modelfile",
+  "ollama_version": "0.40.21",
+  "digest": "e9de85c7ce8464d3cac44d4c9843a42f365555ee72e9305bedadb1d7531bd43a",
+  "base_digest": "6577803aa9a036369e481d648a2baebb381ebc6e897f2bb9a766a2aa7bfbc1cf",
+  "template": "{{- if .Messages }}\n{{- range $index, $_ := .Messages }}\n{{- if eq .Role \"user\" }}\n{{- if and (eq (len (slice $.Messages $index)) 1) $.Tools }}[AVAILABLE_TOOLS] {{ $.Tools }}[/AVAILABLE_TOOLS]\n{{- end }}[INST] {{ if and $.System (eq (len (slice $.Messages $index)) 1) }}{{ $.System }}\n\n{{ end }}{{ .Content }}[/INST]\n{{- else if eq .Role \"assistant\" }}\n{{- if .Content }}{{ .Content }}\n{{- else if .ToolCalls }}[TOOL_CALLS] [\n{{- range .ToolCalls }}{\"name\": \"{{ .Function.Name }}\", \"arguments\": {{ .Function.Arguments }}}\n{{- end }}]\n{{- end }}</s>\n{{- else if eq .Role \"tool\" }}[TOOL_RESULTS] {\"content\": {{ .Content }}} [/TOOL_RESULTS]\n{{- end }}\n{{- end }}\n{{- else }}[INST] {{ if .System }}{{ .System }}\n\n{{ end }}{{ .Prompt }}[/INST]\n{{- end }}{{ .Response }}\n{{- if .Response }}</s>\n{{- end }}",
+  "parameters": "num_ctx                        16384\nstop                           \"[INST]\"\nstop                           \"[/INST]\"",
+  "num_ctx_in_parameters": true,
+  "template_check": {
+    "prompt_tokens": {
+      "none": 109,
+      "empty": 111,
+      "text": 236,
+      "call": 352,
+      "both": 253,
+      "stored": 489
+    },
+    "text_alone": 127,
+    "call_alone": 243,
+    "both": 144,
+    "call_in_both": 17,
+    "stored": 380,
+    "expected": 368,
+    "text_kept": true,
+    "call_kept": false,
+    "stored_all_kept": true
+  },
+  "ollama_ps": "NAME                                 ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \ntrajauth-mistral-7b-ctx16k:latest    e9de85c7ce84    6.7 GB    100% GPU     16384      llamacpp    4 minutes from now    \ntrajauth-check-ctx1024:latest        ef359f7b4d8d    4.9 GB    100% GPU     1024       llamacpp    4 minutes from now    \n",
+  "full_gpu": true,
+  "context_check_pass": true,
+  "context_check": {
+    "ollama_version": "0.40.21",
+    "base_model": "mistral:7b",
+    "1_long_prompt_num_ctx_1024": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 515,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 12,
+        "total_tokens": 527
+      },
+      "finish_reason": "length",
+      "reply": " The pattern seems to be a simple number increment, but with",
+      "secret_kept": false
+    },
+    "2_same_with_request_num_ctx_8192": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 515,
+        "prompt_tokens_details": {
+          "cached_tokens": 5
+        },
+        "completion_tokens": 12,
+        "total_tokens": 527
+      },
+      "finish_reason": "length",
+      "reply": " I'm unable to provide a secret code as I don",
+      "secret_kept": false
+    },
+    "3a_full_history_num_ctx_16384": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 2687,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 6,
+        "total_tokens": 2693
+      },
+      "finish_reason": "stop",
+      "reply": " ZEBRA-fig",
+      "secret_kept": true
+    },
+    "3b_same_history_num_ctx_1024": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 16,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 12,
+        "total_tokens": 28
+      },
+      "finish_reason": "length",
+      "reply": " I'm an AI and don't have the ability",
+      "secret_kept": false
+    },
+    "4_digests": {
+      "num_ctx_16384": "e9de85c7ce8464d3cac44d4c9843a42f365555ee72e9305bedadb1d7531bd43a",
+      "num_ctx_8192": "4f823d15455ae65263390c9ba7b15ba3191ecd93bd9d017e73a3b1f66e8d30e8",
+      "num_ctx_16384_recreated": "e9de85c7ce8464d3cac44d4c9843a42f365555ee72e9305bedadb1d7531bd43a",
+      "changes_with_num_ctx": true,
+      "stable_when_recreated": true
+    },
+    "checks": {
+      "usage_reported": true,
+      "shrink_catches_dropped_messages": true,
+      "digest_changes_with_num_ctx": true,
+      "digest_stable_when_recreated": true
+    },
+    "pass": true,
+    "checked_at": "2026-12-20T19:25:11"
+  },
+  "pinned_at": "2026-12-20T19:25:11"
+}

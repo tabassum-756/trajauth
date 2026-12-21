@@ -461,6 +461,46 @@ was recreated and changed with num_ctx, and every model sat 100% on the GPU.
 | llama3.1:8b | `dc09f67c03528714804605890ab1eb355a49753d14a29341133416c1e9cf3de9` | `46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e` | llama |
 | mistral:7b (dropped) | `e9de85c7ce8464d3cac44d4c9843a42f365555ee72e9305bedadb1d7531bd43a` | `6577803aa9a036369e481d648a2baebb381ebc6e897f2bb9a766a2aa7bfbc1cf` | none |
 
+### Reproduction record (pin step re-run at bb3ff55, 2026-12-20 19:21-19:27 UTC)
+
+The pin notebook was run again on Kaggle at the Stage 1 commit (bb3ff55), with the corrected
+context check. Its records are committed unchanged in `configs/pins/reproduction_20261220-192709/`.
+This was recorded after Stage 1 had started; no code, config or rule changed.
+* **Digests:** the derived and base digests of all three models are identical to the first run.
+  Recreating each model gave the same digest, and num_ctx 8192 gave a different one.
+* **Unchanged from the first run:** the templates and the template-check prompt_tokens. The
+  parameters are the same values, listed in another order.
+* **The corrected context check passes for all three models on 0.40.21.** Check 3 (full history
+  F on num_ctx 16384 / the same history on num_ctx 1024):
+
+| model | F | B | pass |
+|---|---:|---:|---|
+| llama3.1:8b | 1503 | 22 | yes |
+| mistral:7b | 2687 | 16 | yes |
+| qwen2.5:3b | 2716 | 41 | yes |
+
+**Why Llama's F is 1503 and not about 2,700: the tokenizer, not a cut.**
+* **The tokenizer.** Qwen2.5's tokenizer writes every digit as its own token, and so does
+  Mistral's. Llama 3's writes up to three digits as one token. Check 3's history is mostly
+  numbers:
+  * the assistant turn "1" to "600" has 1,692 digits but 600 numbers, so Llama needs 1,092 fewer
+    tokens;
+  * the 120 words `fig<i % 97>` and "1 to 600" in the user message save another 102.
+
+  Together that is 1,194 tokens. The measured gap to qwen2.5:3b is 2716 - 1503 = 1,213.
+* **Check 1 gives the same picture.** It has 1,200 words `plum<i % 97>` and no other numbers.
+  The digits predict a gap of 1,070, and the server's truncation warnings in `ollama.log` show
+  2,434 (Llama) against 3,523 (qwen2.5:3b), a gap of 1,089.
+* **The same 19 tokens are left over both times,** so they are a fixed difference per request,
+  not lost content. Nothing was checked token by token. One plausible source: qwen2.5's Modelfile
+  adds a default system prompt when none is sent, and Llama's template adds nothing.
+* **Nothing was dropped.** Llama's runner log for that request says `task.n_tokens = 1503,
+  truncated = 0`, with no "truncating input prompt" warning. 1,503 is far below 16,384.
+* **Llama's answer "ZEBRA" shows the first line was in the prompt.** The secret code is on the
+  first line, and "ZEBRA" appears nowhere else. Llama answered "ZEBRA" instead of "ZEBRA-fig", so
+  `secret_kept` is false, but that is a stopping choice of the model; `secret_kept` is not one of
+  the checks that decide PASS.
+
 ### Kaggle notebooks
 
 Since Ollama's install script unpacks a `.tar.zst` archive, every Kaggle notebook installs

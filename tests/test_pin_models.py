@@ -140,3 +140,18 @@ def test_context_check_3_does_not_depend_on_the_model_reply():
     assert not _ctx(1500, 1480)["shrink_catches_dropped_messages"]   # cut hidden: within the follow-up margin
     assert not _ctx(1000, 900)["shrink_catches_dropped_messages"]    # history did not overflow: not tested
     assert _ctx(1500, 0, cut_http=400)["shrink_catches_dropped_messages"]   # refused: also safe
+
+
+@pytest.mark.parametrize("model", ["trajauth-llama3.1-8b-ctx16k", "trajauth-mistral-7b-ctx16k",
+                                   "trajauth-qwen2.5-3b-ctx16k"])
+def test_reproduction_pins_match_the_committed_pins(model):
+    """Amendment 3 reproduction record: same digests, template and template-check numbers, and
+    the corrected context check passes."""
+    pins = ROOT / "configs" / "pins"
+    a = json.loads((pins / f"{model}.json").read_text(encoding="utf-8"))
+    b = json.loads((pins / "reproduction_20261220-192709" / f"{model}.json").read_text(encoding="utf-8"))
+    for k in ("digest", "base_digest", "ollama_version", "template", "num_ctx_in_parameters", "full_gpu"):
+        assert a[k] == b[k], k
+    assert sorted(a["parameters"].splitlines()) == sorted(b["parameters"].splitlines())
+    assert a["template_check"]["prompt_tokens"] == b["template_check"]["prompt_tokens"]
+    assert b["context_check_pass"] and ccheck.assess(b["context_check"]) == b["context_check"]["checks"]

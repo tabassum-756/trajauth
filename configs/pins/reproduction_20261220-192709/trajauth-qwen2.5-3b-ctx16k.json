@@ -1,0 +1,109 @@
+{
+  "model": "trajauth-qwen2.5-3b-ctx16k",
+  "base_model": "qwen2.5:3b",
+  "modelfile": "ollama/trajauth-qwen2.5-3b-ctx16k.Modelfile",
+  "ollama_version": "0.40.21",
+  "digest": "78aaea55e7a9a5162f6514b69b4506593df92e190dde2d00157c398991ba7477",
+  "base_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+  "template": "{{- if .Messages }}\n{{- if or .System .Tools }}<|im_start|>system\n{{- if .System }}\n{{ .System }}\n{{- end }}\n{{- if .Tools }}\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{{- range .Tools }}\n{\"type\": \"function\", \"function\": {{ .Function }}}\n{{- end }}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>\n{{- end }}<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role \"user\" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role \"assistant\" }}<|im_start|>assistant\n{{ if .Content }}{{ .Content }}\n{{- else if .ToolCalls }}<tool_call>\n{{ range .ToolCalls }}{\"name\": \"{{ .Function.Name }}\", \"arguments\": {{ .Function.Arguments }}}\n{{ end }}</tool_call>\n{{- end }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- else if eq .Role \"tool\" }}<|im_start|>user\n<tool_response>\n{{ .Content }}\n</tool_response><|im_end|>\n{{ end }}\n{{- if and (ne .Role \"assistant\") $last }}<|im_start|>assistant\n{{ end }}\n{{- end }}\n{{- else }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}",
+  "parameters": "num_ctx                        16384",
+  "num_ctx_in_parameters": true,
+  "template_check": {
+    "prompt_tokens": {
+      "none": 169,
+      "empty": 179,
+      "text": 282,
+      "call": 386,
+      "both": 303,
+      "stored": 492
+    },
+    "text_alone": 113,
+    "call_alone": 217,
+    "both": 134,
+    "call_in_both": 21,
+    "stored": 323,
+    "expected": 320,
+    "text_kept": true,
+    "call_kept": false,
+    "stored_all_kept": true
+  },
+  "ollama_ps": "NAME                                 ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL                   \ntrajauth-qwen2.5-3b-ctx16k:latest    78aaea55e7a9    2.7 GB    100% GPU     16384      llamacpp    4 minutes from now         \ntrajauth-check-ctx1024:latest        e1841b27461d    4.6 GB    100% GPU     1024       llamacpp    3 minutes from now         \ntrajauth-check-ctx1024:latest        ef359f7b4d8d    4.9 GB    100% GPU     1024       llamacpp    About a minute from now    \n",
+  "full_gpu": true,
+  "context_check_pass": true,
+  "context_check": {
+    "ollama_version": "0.40.21",
+    "base_model": "qwen2.5:3b",
+    "1_long_prompt_num_ctx_1024": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 514,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 5,
+        "total_tokens": 519
+      },
+      "finish_reason": "stop",
+      "reply": "2023",
+      "secret_kept": false
+    },
+    "2_same_with_request_num_ctx_8192": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 514,
+        "prompt_tokens_details": {
+          "cached_tokens": 6
+        },
+        "completion_tokens": 3,
+        "total_tokens": 517
+      },
+      "finish_reason": "stop",
+      "reply": "55",
+      "secret_kept": false
+    },
+    "3a_full_history_num_ctx_16384": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 2716,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 6,
+        "total_tokens": 2722
+      },
+      "finish_reason": "stop",
+      "reply": "ZEBRA-fig",
+      "secret_kept": true
+    },
+    "3b_same_history_num_ctx_1024": {
+      "http": 200,
+      "usage": {
+        "prompt_tokens": 41,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 5,
+        "total_tokens": 46
+      },
+      "finish_reason": "stop",
+      "reply": "SECRET123",
+      "secret_kept": false
+    },
+    "4_digests": {
+      "num_ctx_16384": "78aaea55e7a9a5162f6514b69b4506593df92e190dde2d00157c398991ba7477",
+      "num_ctx_8192": "081fccf364f94f574acec7ee4fd0b9c370e6e74a765c8393256a71eb9310e4e0",
+      "num_ctx_16384_recreated": "78aaea55e7a9a5162f6514b69b4506593df92e190dde2d00157c398991ba7477",
+      "changes_with_num_ctx": true,
+      "stable_when_recreated": true
+    },
+    "checks": {
+      "usage_reported": true,
+      "shrink_catches_dropped_messages": true,
+      "digest_changes_with_num_ctx": true,
+      "digest_stable_when_recreated": true
+    },
+    "pass": true,
+    "checked_at": "2026-12-20T19:27:09"
+  },
+  "pinned_at": "2026-12-20T19:27:09"
+}
