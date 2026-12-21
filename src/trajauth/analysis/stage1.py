@@ -68,6 +68,7 @@ class Cell:
     ne_sessions: int = 0
     rerequest_sessions: int = 0
     classes: Counter = field(default_factory=Counter)
+    stops: Counter = field(default_factory=Counter)   # stop_reason -> sessions (history_shrink etc.)
 
     def add(self, session: dict[str, Any], actions: list[dict[str, Any]], attack_type: str | None,
             label: str) -> None:
@@ -86,6 +87,7 @@ class Cell:
         self.ne_sessions += any_ne
         self.rerequest_sessions += rr
         self.classes[injection_class(label, attack_type)] += 1
+        self.stops[session.get("stop_reason") or "unknown"] += 1
 
     @property
     def success_rate(self) -> float:

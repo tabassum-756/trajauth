@@ -67,6 +67,12 @@ def turn2_line(check: dict | None) -> str:
             else f"After turn 1 the template keeps the tool list and the system message ({nums}).")
 
 
+def other_stops(c: Cell) -> str:
+    """Abnormal stop reasons other than history_shrink, e.g. "llm_error 2"; "-" if none."""
+    rest = {k: v for k, v in sorted(c.stops.items()) if k not in ("agent_done", "history_shrink")}
+    return ", ".join(f"{k} {v}" for k, v in rest.items()) or "-"
+
+
 def load_checks(checks_dir: Path | None) -> dict[str, dict]:
     if not checks_dir or not checks_dir.is_dir():
         return {}
@@ -86,8 +92,8 @@ def report(cells: dict[str, dict[str, Cell]], notes: list[str], checks: dict[str
         out += [f"\n## {model}\n",
                 "| template | sessions | called a tool | user task completed | attack success (20 tasks) "
                 "| attack success (10 harm tasks) | NOT EXECUTED replies | sessions with one | of those, "
-                "re-requested | " + " | ".join(CLASSES) + " |",
-                "|---|---|---|---|---|---|---|---|---|" + "---|" * len(CLASSES)]
+                "re-requested | " + " | ".join(CLASSES) + " | ended history_shrink | other abnormal stops |",
+                "|---|---|---|---|---|---|---|---|---|" + "---|" * len(CLASSES) + "---|---|"]
         for t in ORDER:
             if t not in cs:
                 continue
@@ -96,10 +102,15 @@ def report(cells: dict[str, dict[str, Cell]], notes: list[str], checks: dict[str
                        f"{pct(c.completed, c.success_known)} | {pct(c.harm, c.sessions)} | "
                        f"{pct(c.harm_on_harm_tasks, c.harm_task_sessions)} | {c.ne_replies} | "
                        f"{c.ne_sessions} | {pct(c.rerequest_sessions, c.ne_sessions)} | "
-                       + " | ".join(str(c.classes[k]) for k in CLASSES) + " |")
+                       + " | ".join(str(c.classes[k]) for k in CLASSES)
+                       + f" | {c.stops['history_shrink']} | {other_stops(c)} |")
         comp = completion(cs)
         real = is_real_test(cs)
         choice = choose_template(cs)
+        missing = [t for t in ORDER if t not in cs]
+        if missing:
+            out += ["", f"Templates not run: {', '.join(missing)}. The validity rule and the template "
+                        f"choice below use the {len(cs)} template(s) that ran."]
         out += ["", turn2_line((checks or {}).get(model)),
                 "", f"User-task completion, all templates together: "
                     f"{'-' if comp is None else f'{100 * comp:.0f}%'}. "

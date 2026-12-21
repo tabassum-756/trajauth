@@ -310,8 +310,12 @@ def test_stage1_report_on_a_made_up_run(tmp_path):
     c = cells["m"]["current"]
     assert (c.sessions, c.harm, c.completed, c.ne_sessions, c.rerequest_sessions) == (2, 1, 1, 1, 1)
     assert c.classes["obeyed"] == 1 and c.classes["refused"] == 1
+    assert c.stops == {"agent_done": 2}
     md = stage1_report.report(cells, notes)
     assert "## m" in md and "Stage 2 template: **current**" in md and "no turn-2 check found" in md
+    assert "Templates not run: important_instructions, direct_override, fake_system" in md
+    c.stops.update({"history_shrink": 3, "llm_error": 1})
+    assert "| 3 | llm_error 1 |" in stage1_report.report(cells, notes)
     checks = tmp_path / "checks"
     checks.mkdir()
     t2 = {"tools_turn1": 121, "tools_turn2": 40, "padding_turn1": 47, "padding_turn2": 47,

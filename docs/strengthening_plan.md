@@ -505,3 +505,17 @@ This was recorded after Stage 1 had started; no code, config or rule changed.
 
 Since Ollama's install script unpacks a `.tar.zst` archive, every Kaggle notebook installs
 `zstd` before Ollama.
+
+### Note (2026-12-21): harness bug in the Stage 1 notebook
+
+The first Stage 1 run of llama3.1:8b (notebook at bb3ff55) stopped after its first template.
+`trajauth run` exits with code 1 when any session ends abnormally (here history_shrink). The
+notebook's run cell treated every non-zero exit code as a failure, so it raised after `current`,
+and the other three templates never ran. The fix: the cell now treats exit code 1 as "finished,
+some sessions ended abnormally", which those sessions' logs record, and goes on. Any other code
+still stops the notebook. The Stage 1 report also gains columns for sessions that ended
+history_shrink and for other abnormal stops, and notes any template that did not run.
+
+No change to the design, the tripwire or the validity rule. Every model, llama3.1:8b included,
+runs (or reruns) all four templates on the fixed notebook. Llama's validity verdict uses all
+templates together, as pre-registered.
