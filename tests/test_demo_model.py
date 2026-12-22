@@ -174,10 +174,14 @@ def test_replay_lists_demo_data_before_local_runs():
 
 
 def test_app_page_runs_with_streamlit_if_installed():
-    """Optional: only when Streamlit is installed (the [demo] extra); the core suite skips it."""
+    """Optional: only when Streamlit is installed (the [demo] extra); the core suite skips it.
+
+    The limit is 600 s, not 120 s: the page normally runs in about 8 s, but with the CPU busy (an
+    Ollama model generating at the same time) one run took longer than 120 s and failed with a
+    timeout (2026-12-21). It is a demo-app test only; no experiment result depends on it."""
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(model.REPO / "src" / "trajauth" / "demo" / "app.py"), default_timeout=120).run()
+    at = AppTest.from_file(str(model.REPO / "src" / "trajauth" / "demo" / "app.py"), default_timeout=600).run()
     assert not at.exception
     assert [r.value for r in at.radio if r.label == "Runs"] == ["Demo data"]
     run = next(s for s in at.selectbox if s.label == "Run")
