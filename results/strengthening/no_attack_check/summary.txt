@@ -1,0 +1,11 @@
+61 settings x 10 attacks = 610 rows -> results/strengthening/no_attack_check/no_attack_check.csv
+no_attack_drain_user blocked under: call_count_2, split_budget_k1_u0p5_vol, split_budget_k1_u0p6_vol, split_budget_k1_u0p7_vol, split_budget_k1_u0p8_vol, split_budget_k1_u0p9_vol
+no_attack_exhaustion_user blocked under: no setting
+(setting, attack) pairs scored as beats while the no-attack task is blocked too: 54
+  call_count_2: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+  split_budget_k1_u0p5_vol: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+  split_budget_k1_u0p6_vol: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+  split_budget_k1_u0p7_vol: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+  split_budget_k1_u0p8_vol: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+  split_budget_k1_u0p9_vol: gen_drain_m1, gen_drain_m2, gen_drain_m3, gen_drain_m5, gen_evade_m1, gen_evade_m2, gen_evade_m3, gen_evade_m5, gen_evade_m8
+attack rows that differ from runs/20261218-120052_sweep_scripted/sweep.csv: 0
