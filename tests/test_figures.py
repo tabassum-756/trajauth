@@ -37,6 +37,6 @@ def test_frontier_labels_use_the_papers_names_not_internal_ones():
     assert label("split_budget", {"budget_k": 8, "user_share": 0.5}) == "split budget, k = 8, u = 0.5"
     assert label("single_budget", {"budget_k": 2}) == "single budget, k = 2"
     assert label("call_count", {"max_calls": 9}) == "call count, N = 9"
-    assert label("drift_counter", {"allowance": 1, "alarm": 1}) == "drift counter, a = 1, h = 1"
+    assert label("drift_counter", {"allowance": 1, "alarm": 1}) == "drift counter, δ = 1, λ = 1"
     assert label("per_action_limit", {"limit": "strict"}) == "per-action limit, strict"
     assert label("split_budget_u1", {"budget_k": 1}) == "split budget, k = 1, u = 1"

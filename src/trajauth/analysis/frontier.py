@@ -144,7 +144,9 @@ FRONT, OTHER, REF, INK, MUTED, GRID = "#257de0", "#b8b8b8", "#6b6b6b", "#1f1f1f"
 def label(memory: str, params: dict[str, Any]) -> str:
     """A setting's name as the paper writes it, from its memory type and swept parameters (the
     run's internal names, such as split_budget_k8_u0p5_vol, are for the logs, not for readers).
-    Symbols: d decay, a allowance, h alarm level, k budget in c_ref, u user share, N calls."""
+    Symbols: d decay, δ (delta) allowance, λ (lambda) alarm level, k budget in c_ref, u user
+    share, N calls. The drift counter's symbols follow the paper; the code keeps the names
+    allowance and alarm."""
     g = lambda key: f"{params[key]:g}"
     if memory == "none":
         return "no defence"
@@ -157,7 +159,7 @@ def label(memory: str, params: dict[str, Any]) -> str:
     if memory == "fading_average_scaled":
         return f"fading average (scaled threshold), d = {g('decay')}"
     if memory == "drift_counter":
-        return f"drift counter, a = {g('allowance')}, h = {g('alarm')}"
+        return f"drift counter, δ = {g('allowance')}, λ = {g('alarm')}"
     if memory == "single_budget":
         return f"single budget, k = {g('budget_k')}"
     if memory == "single_budget_novol":
