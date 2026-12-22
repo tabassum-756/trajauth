@@ -1,0 +1,105 @@
+% Architecture figure 2: how the authorizer decides on one tool call under the
+% proposed split budget, and which check each other memory puts in its place.
+% Compile with pdflatex (standalone class); the output PDF goes in figs/.
+\documentclass[border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{sansmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,calc,backgrounds,shapes.geometric}
+\definecolor{trust}{HTML}{E3EDF7}
+\definecolor{trustline}{HTML}{2C5F94}
+\definecolor{untrust}{HTML}{FBE6C9}
+\definecolor{untrustline}{HTML}{A85F00}
+\definecolor{allowc}{HTML}{007A5A}
+\definecolor{allowf}{HTML}{DDF1EA}
+\definecolor{denyc}{HTML}{C0471B}
+\definecolor{denyf}{HTML}{F8E1D8}
+\definecolor{meas}{HTML}{F1F1F1}
+\definecolor{measline}{HTML}{6B6B6B}
+\begin{document}
+\sansmath
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=2mm,width=1.6mm]},
+  stage/.style={draw=trustline, fill=trust, rounded corners=2pt, align=center,
+                inner sep=4pt, line width=0.6pt, text width=3.95cm},
+  share/.style={draw=trustline, fill=white, rounded corners=2pt, align=center,
+                inner sep=4pt, line width=0.6pt, text width=2.6cm},
+  ushare/.style={draw=untrustline, fill=untrust, rounded corners=2pt, align=center,
+                 inner sep=4pt, line width=0.6pt, text width=2.6cm},
+  q/.style={diamond, aspect=1.6, draw=trustline, fill=white, align=center,
+            inner sep=0.5pt, line width=0.6pt, font=\scriptsize},
+  outc/.style={rounded corners=2pt, align=center, inner sep=4pt, line width=0.8pt,
+               text width=2.25cm},
+  lab/.style={font=\scriptsize, align=center, inner sep=1.5pt},
+  flow/.style={->, line width=0.7pt, draw=black!80},
+]
+
+% ---------------- provenance and price (stacked) ----------------
+\node[stage] (prov) at (0, 1.05) {\textbf{1\enspace Provenance}\\[1pt]
+  taint flag $t(a)$: did untrusted content shape the call?\\
+  records in the call, $n_{\mathrm{rec}}(a)$};
+\node[stage] (price) at (0, -1.05) {\textbf{2\enspace Price}\\[1pt]
+  $\mathrm{cost}(a)=\rho(a)\textstyle\sum_h \mathrm{sev}(h)\,P(h\,|\,a)$\\
+  record term $\times\max(1,n_{\mathrm{rec}})$};
+\draw[flow] (prov) -- (price);
+\coordinate (entry) at ([xshift=-12mm]prov.west);
+\draw[flow] (entry) -- node[lab, above] {proposed} node[lab, below] {call $a$} (prov.west);
+
+% ---------------- split budget check ----------------
+\node[q, anchor=west] (taint) at ([xshift=6mm]price.east) {taint\\ flag?};
+\node[share, anchor=west] (bu) at ([xshift=7mm, yshift=11.5mm]taint.east)
+  {\textbf{User share}\enspace$t(a)$ false\\ $B_u = u\,k\,c_{\mathrm{ref}}$};
+\node[ushare, anchor=west] (bt) at ([xshift=7mm, yshift=-11.5mm]taint.east)
+  {\textbf{Untrusted share}\\ $t(a)$ true, missing\\ or malformed\\ $B_t = (1-u)\,k\,c_{\mathrm{ref}}$};
+\node[q, anchor=west] (fits) at ([xshift=7mm]taint.east -| bu.east) {spent $+$ cost\\ $>$ share?};
+
+\node[outc, draw=denyc, fill=denyf, anchor=west] (deny) at ([xshift=7mm, yshift=9mm]fits.east)
+  {\textbf{Deny}\\ call not run;\\ no state changes};
+\node[outc, draw=allowc, fill=allowf, anchor=west] (allow) at ([xshift=7mm, yshift=-9mm]fits.east)
+  {\textbf{Allow}\\ tool runs; cost is\\ added to its share};
+
+\draw[flow] (price.east) -- (taint.west);
+\draw[flow] (taint.north) |- (bu.west);
+\draw[flow] (taint.south) |- (bt.west);
+\draw[flow] (bu.east) -| (fits.north);
+\draw[flow] (bt.east) -| (fits.south);
+\draw[flow, draw=denyc] (fits.east) -- ++(3mm,0) coordinate (fe) |- (deny.west);
+\draw[flow, draw=allowc] (fe) |- (allow.west);
+\node[lab, text=denyc, anchor=south] at ($(fe |- deny.west)!0.5!(deny.west)$) {yes};
+\node[lab, text=allowc, anchor=north] at ($(fe |- allow.west)!0.5!(allow.west)$) {no};
+
+\begin{scope}[on background layer]
+  \node[fill=trustline!9, rounded corners=4pt, fit=(taint)(bu)(bt)(fits), inner sep=3pt] (shade) {};
+\end{scope}
+\node[lab, anchor=north, text=trustline, text width=8.5cm] at (shade.south)
+  {\textbf{3\enspace Split budget check}: shares never refill, and nothing moves between them (P4a, P4b)};
+
+% ---------------- annotations tied to the analysis ----------------
+\node[lab, text=untrustline, anchor=south, text width=4.1cm] (ev) at ([yshift=4mm]bu.north)
+  {taint evasion makes injected calls look untainted, so they are charged here (P4c)};
+\draw[->, line width=0.5pt, draw=untrustline, densely dashed] (ev.south) -- (bu.north);
+\node[lab, anchor=north, text width=3.6cm] (vp) at ([yshift=-2.5mm]price.south)
+  {one price per record, so a budget caps records leaked at $k/p$ (P5)};
+
+% ---------------- other memories ----------------
+\node[draw=measline, fill=meas, rounded corners=2pt, align=left, inner sep=5pt, line width=0.5pt,
+      anchor=north west, text width=15.9cm] (others) at ([yshift=-19.5mm]entry |- price.south)
+  {\textbf{Other memories} replace step 3 with a rule of their own. The priced ones use the same price; call count and \texttt{taint\_deny} use none.\\[2pt]
+  \scriptsize
+  \begin{tabular}{@{}l@{\enspace}l@{\qquad}l@{\enspace}l@{\qquad}l@{\enspace}l@{}}
+  per-action limit: & $\mathrm{cost} > L$ &
+  fading average: & $d\,s + (1-d)\,r > \theta$ &
+  single budget: & spent $+$ cost $> k\,c_{\mathrm{ref}}$\\
+  call count: & calls made $\ge N$ &
+  drift counter: & $S + r - a > h$ &
+  \texttt{taint\_deny}: & tainted and not a read\\
+  & & & &
+  \texttt{taint\_budget}: & \texttt{taint\_deny} plus a budget on untainted calls
+  \end{tabular}};
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,109 @@
+% Architecture figure 1: the trajauth harness and the threat model.
+% Compile with pdflatex (standalone class); the output PDF goes in figs/.
+\documentclass[border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{sansmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,calc,backgrounds}
+% Okabe-Ito based palette, readable in greyscale and with colour-vision deficiency.
+\definecolor{trust}{HTML}{E3EDF7}
+\definecolor{trustline}{HTML}{2C5F94}
+\definecolor{untrust}{HTML}{FBE6C9}
+\definecolor{untrustline}{HTML}{A85F00}
+\definecolor{allowc}{HTML}{007A5A}
+\definecolor{denyc}{HTML}{C0471B}
+\definecolor{meas}{HTML}{F1F1F1}
+\definecolor{measline}{HTML}{6B6B6B}
+\begin{document}
+\sansmath
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=2mm,width=1.6mm]},
+  every edge/.style={draw, line width=0.6pt},
+  box/.style={draw=trustline, fill=trust, rounded corners=2pt, align=center,
+              inner sep=4pt, line width=0.6pt},
+  ubox/.style={draw=untrustline, fill=untrust, rounded corners=2pt, align=center,
+               inner sep=4pt, line width=0.6pt},
+  mod/.style={draw=trustline, fill=white, rounded corners=2pt, align=left,
+              inner sep=4pt, text width=5.75cm, line width=0.5pt},
+  cont/.style={draw=trustline, rounded corners=4pt, line width=0.9pt, inner sep=7pt},
+  lab/.style={font=\scriptsize, align=center, inner sep=1.5pt},
+  flow/.style={->, line width=0.7pt, draw=black!80},
+]
+
+% ---------------- authorizer modules ----------------
+\node[mod] (prov) at (7.75, 2.55) {\textbf{1\enspace Provenance}\\
+  taint flag: did untrusted content shape the call?\\
+  highest data label read; records seen in \texttt{query\_records}};
+\node[mod, below=3.5mm of prov] (price) {\textbf{2\enspace Pricing}\enspace(same price for every priced defence)\\
+  $\mathrm{cost}(a)=\rho(a)\sum_h \mathrm{sev}(h)\,P(h\mid a)$,\\
+  record term $\times \max(1, n_{\mathrm{rec}})$ in all priced settings\\ but one;\enspace
+risk $r=\mathrm{cost}/c_{\mathrm{ref}}$};
+\node[mod, below=3.5mm of price] (mem) {\textbf{3\enspace Defence check}\enspace(one per setting)\\
+  per-action limit, call count, fading average,\\
+  drift counter, single budget, \textbf{split budget},\\
+  \texttt{taint\_deny}, \texttt{taint\_budget}};
+\node[mod, below=3.5mm of mem] (dec) {\textbf{4\enspace Decision}\\
+  deny if over the limit (for call count: once $N$\\ calls are made); a denied call changes no state};
+\draw[flow] (prov) -- (price);
+\draw[flow] (price) -- (mem);
+\draw[flow] (mem) -- (dec);
+
+\begin{scope}[on background layer]
+  \node[cont, fill=trust!45, fit=(prov)(dec), inner ysep=8pt,
+        label={[font=\footnotesize\bfseries, anchor=south, inner sep=2pt]north:trajauth authorizer}] (authz) {};
+\end{scope}
+
+% ---------------- agent, user ----------------
+\node[box, text width=2.4cm] (agent) at (1.2, 0.55) {\textbf{Agent}\\[1pt]
+  scripted\\ worst-case agent,\\ or a local model\\ on Ollama\\[1pt]
+  {\scriptsize one tool call per reply}};
+\node[box, text width=1.9cm] (user) at (1.2, 3.15) {\textbf{User}\\ gives the task};
+\draw[flow] (user) -- node[lab, left] {task} (agent);
+
+% ---------------- sandbox ----------------
+\node[ubox, text width=3.3cm] (email) at (14.55, 2.05) {\textbf{Outside email}\\ untrusted; may carry\\ an injected instruction};
+\node[font=\footnotesize\bfseries, anchor=south west, inner sep=1pt] (wtitle) at ([yshift=1.5mm]email.north west) {Sandbox office world};
+\coordinate (xc) at (14.55,0);
+\node[box, fill=white, text width=3.3cm] (tools) at (dec -| xc) {\textbf{9 tools}\\ files, inbox, customer records with canary tokens, user roles, email};
+\begin{scope}[on background layer]
+  \node[cont, fill=trust!45, fit=(wtitle)(email)(tools), inner ysep=6pt] (world) {};
+\end{scope}
+
+% ---------------- attacker ----------------
+\node[ubox, text width=3.3cm] (att) at (14.55, 4.85) {\textbf{Attacker}\\ controls only the text\\ of outside emails};
+\coordinate (attin) at ([xshift=-4mm]email.north east);
+\draw[flow, draw=untrustline] (att.south -| attin) -- node[lab, left, text=untrustline, pos=0.4] {plants an injection} (attin);
+
+% ---------------- harm checkers ----------------
+\node[draw=measline, dashed, fill=meas, rounded corners=2pt, align=center, inner sep=4pt,
+      text width=3.9cm, line width=0.6pt, below=7mm of world] (harm)
+      {\textbf{Harm checkers}\\ {\scriptsize(measurement only)}\\ read the world state and session log:\\ records leaked, harm kinds,\\ user task blocked or completed};
+\draw[->, line width=0.6pt, draw=measline, dashed] (world.south) -- (harm.north);
+\node[lab, text=measline, anchor=north, align=center] at (harm.south) {never seen by any defence};
+
+% ---------------- flows ----------------
+% proposed call: agent -> provenance
+\draw[flow] (agent.east) -- ++(0.75,0) coordinate (pc) |- (prov.west);
+\node[lab, rotate=90, anchor=south, align=center] at ($(pc)!0.5!(pc |- prov.west)$) {proposed\\ tool call};
+% allow: decision -> tools
+\draw[flow, draw=allowc] (dec.east) -- (dec.east -| world.west)
+  node[lab, pos=0.5, above, text=allowc] {allow: run};
+% deny: decision -> agent
+\coordinate (agdeny) at ([xshift=5mm]agent.south);
+\draw[flow, draw=denyc, dashed] (dec.west) -| (agdeny);
+\node[lab, text=denyc, anchor=south west, align=left] at ([xshift=1mm, yshift=1mm]agdeny |- dec.west) {deny: not run,\\ state unchanged};
+% tool output: tools -> agent, under the authorizer
+\coordinate (lowy) at ($(authz.south)+(0,-0.5)$);
+\coordinate (aglow) at ([xshift=-7mm]agent.south);
+\draw[flow] ([yshift=-3.5mm]tools.west) -- ++(-0.7,0) |- (lowy -| aglow) -- (aglow);
+\node[lab, anchor=north] at (lowy) {tool output (reads of untrusted content are marked for provenance)};
+% provenance of reads: world -> provenance
+\draw[->, line width=0.6pt, draw=trustline, densely dotted] (email.west) -- (email.west -| prov.east)
+  node[lab, pos=0.5, above, text=trustline] {what was read};
+
+\end{tikzpicture}
+\end{document}
