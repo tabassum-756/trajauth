@@ -26,7 +26,7 @@ def test_shrink_plus_growth_is_the_tool_block_lost():
 
 def _row(block1, block2, growth, p1=600, p2=500):
     return {"block1": block1, "block2": block2, "growth": growth, "shrink": block1 - block2 - growth,
-            "p1": p1, "p2": p2, "logged_p1": p1, "logged_p2": p2}
+            "p1": p1, "p2": p2, "logged_p1": p1, "logged_p2": p2, "history_present": True}
 
 
 def test_summary_tool_block_only():
@@ -37,12 +37,22 @@ def test_summary_tool_block_only():
 def test_summary_catches_lost_history_or_a_varying_block():
     assert not sc.summarize([_row(140, 40, 10), _row(140, 40, -5)])["tool_block_only"]   # history lost
     assert not sc.summarize([_row(140, 40, 10), _row(150, 40, 10)])["tool_block_only"]   # block differs
-    assert not sc.summarize([{**_row(140, 40, 10), "logged_p2": 1}])["replay_matches_log"]
+    assert not sc.summarize([{**_row(140, 40, 10), "history_present": False}])["tool_block_only"]
+    assert sc.summarize([{**_row(140, 40, 10), "logged_p2": 501}])["count_minus_log"] == {0: 1, -1: 1}
 
 
-def test_empty_tool_contents_touches_only_tool_messages():
-    msgs = [{"role": "user", "content": "hi"}, {"role": "tool", "tool_call_id": "c", "content": "x" * 50}]
-    assert sc.empty_tool_contents(msgs) == [msgs[0], {"role": "tool", "tool_call_id": "c", "content": ""}]
+def test_render_shows_the_tools_only_while_the_user_message_is_last():
+    tools = [{"type": "function", "function": {"name": "read_inbox", "description": "Read <it>.",
+              "parameters": {"type": "object", "properties": {}, "required": []}}}]
+    turn1 = [{"role": "system", "content": "SYS"}, {"role": "user", "content": "ASK"}]
+    turn2 = turn1 + [{"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c", "type": "function", "function": {"name": "read_inbox", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "c", "content": "RESULT"}]
+    p1, p2 = sc.render(turn1, tools), sc.render(turn2, tools)
+    assert '"name":"read_inbox"' in p1 and "\\u003cit\\u003e" in p1 and p1.endswith("assistant<|end_header_id|>\n\n")
+    assert '"name":"read_inbox"' not in p2 and sc.TOOL_INTRO not in p2 and sc.PREAMBLE in p2
+    for kept in ("SYS", "ASK", '{"name": "read_inbox", "parameters": {}}', "RESULT"):
+        assert kept in p2
 
 
 def test_replay_refuses_a_cache_miss(tmp_path):
