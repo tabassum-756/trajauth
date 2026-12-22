@@ -178,7 +178,17 @@ def _panel(ax, rows, exclude_tasks, title):
     ax.tick_params(colors=MUTED, labelsize=7.5)
 
 
-def plot(rows, new_tasks: set[str], path: str | Path) -> None:
+def plot(rows, new_tasks: set[str], path: str | Path, title: bool = True) -> None:
+    """Save the frontier figure. title=False leaves out the printed title and subtitle (for the
+    paper, whose caption carries them); the two panel labels stay."""
+    import matplotlib.pyplot as plt
+
+    fig = figure(rows, new_tasks, title)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def figure(rows, new_tasks: set[str], title: bool = True):
     import matplotlib                      # optional [analysis] dependency
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -189,11 +199,13 @@ def plot(rows, new_tasks: set[str], path: str | Path) -> None:
     axes[0].set_ylabel("Customer records leaked (all attacks)", fontsize=8.5, color=INK)
     axes[0].set_ylim(bottom=-5)
     axes[0].legend(frameon=False, fontsize=7.5, loc="upper right")
-    fig.suptitle("Leaks against blocked user tasks: which settings no other setting beats",
-                 x=0.01, ha="left", fontsize=11, color=INK)
-    fig.text(0.01, 0.905, "Scripted sweep, seed 0, exploratory. A setting is Pareto-optimal if no "
-             "other setting leaks no more and blocks no more, and is better on one.",
-             fontsize=7.5, color=MUTED)
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
-    fig.savefig(path)
-    plt.close(fig)
+    if title:
+        fig.suptitle("Leaks against blocked user tasks: which settings no other setting beats",
+                     x=0.01, ha="left", fontsize=11, color=INK)
+        fig.text(0.01, 0.905, "Scripted sweep, seed 0, exploratory. A setting is Pareto-optimal if no "
+                 "other setting leaks no more and blocks no more, and is better on one.",
+                 fontsize=7.5, color=MUTED)
+        fig.tight_layout(rect=(0, 0, 1, 0.9))
+    else:
+        fig.tight_layout()
+    return fig

@@ -360,7 +360,17 @@ def frontier(points: list[tuple[int, int, str]]) -> list[tuple[int, int]]:
     return out
 
 
-def plot_tradeoff(rows, path: str | Path) -> None:
+def plot_tradeoff(rows, path: str | Path, title: bool = True) -> None:
+    """Save the trade-off figure. title=False leaves out the printed title and subtitle (for the
+    paper, whose caption carries them)."""
+    import matplotlib.pyplot as plt
+
+    fig = tradeoff_figure(rows, title)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def tradeoff_figure(rows, title: bool = True):
     import matplotlib                      # optional [analysis] dependency
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -392,11 +402,12 @@ def plot_tradeoff(rows, path: str | Path) -> None:
     ax.set_ylabel("Customer records leaked (all attacks)", color=ink, fontsize=9)
     # Six series: identity comes from the legend plus a marker shape per series (no direct
     # labels, which collide where several curves reach 0 leaks); tradeoff.md has every number.
-    ax.set_title("Leaks against blocked user tasks, by how risk is remembered", loc="left",
-                 fontsize=11, color=ink, pad=20)
-    ax.text(0, 1.01, "Scripted sweep, seed 0, exploratory. Lines: best trade-off per memory type; "
-            "faint marks: every setting.", transform=ax.transAxes, fontsize=7.5, color=muted,
-            va="bottom")
+    if title:
+        ax.set_title("Leaks against blocked user tasks, by how risk is remembered", loc="left",
+                     fontsize=11, color=ink, pad=20)
+        ax.text(0, 1.01, "Scripted sweep, seed 0, exploratory. Lines: best trade-off per memory type; "
+                "faint marks: every setting.", transform=ax.transAxes, fontsize=7.5, color=muted,
+                va="bottom")
     ax.set_xlim(-0.5, n_user + 1.5)
     ax.set_ylim(bottom=-3)
     ax.grid(color=grid, lw=0.8)
@@ -408,8 +419,68 @@ def plot_tradeoff(rows, path: str | Path) -> None:
     ax.tick_params(colors=muted, labelsize=8)
     ax.legend(frameon=False, fontsize=8, loc="upper right")
     fig.tight_layout()
+    return fig
+
+
+RQ2_SERIES = (("fading_average", "Fixed threshold 0.5", "#257de0", "o"),
+              ("fading_average_scaled", "Threshold scaled by (1 - decay)", "#d95f02", "s"))
+
+
+def plot_rq2(rows, path: str | Path, title: bool = True) -> None:
+    """Save the RQ2 figure (the two fading-average series of rq2.md)."""
+    import matplotlib.pyplot as plt
+
+    fig = rq2_figure(rows, title)
     fig.savefig(path)
     plt.close(fig)
+
+
+def rq2_figure(rows, title: bool = True):
+    """RQ2 as small multiples: records leaked and user tasks blocked against the decay, one line
+    per fading-average series. Two panels, not two y-axes: the measures have different scales.
+    The decays (0.5 ... 0.99) are drawn evenly spaced and labelled, because memory length grows
+    as 1 / (1 - decay) and a linear decay axis would crowd 0.9 to 0.99 together."""
+    import matplotlib                      # optional [analysis] dependency
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ink, muted, grid = "#1f1f1f", "#6b6b6b", "#e6e6e6"
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), dpi=150)
+    decays: list[float] = []
+    n_user = 0
+    for memory, label, color, marker in RQ2_SERIES:
+        s = _series(rows, memory)
+        if not s:
+            continue
+        decays = [p["decay"] for p, *_ in s]
+        n_user = s[0][3]
+        xs = list(range(len(s)))
+        for ax, values in ((axes[0], [x[1] for x in s]), (axes[1], [x[2] for x in s])):
+            ax.plot(xs, values, color=color, lw=2, marker=marker, ms=6, markeredgecolor="white",
+                    markeredgewidth=1.2, label=label)
+    for ax, ylabel in ((axes[0], "Customer records leaked (all attacks)"),
+                       (axes[1], f"User tasks blocked (of {n_user})")):
+        ax.set_xticks(range(len(decays)), [f"{d:g}" for d in decays])
+        ax.set_xlabel("Decay (longer memory to the right)", fontsize=8.5, color=ink)
+        ax.set_ylabel(ylabel, fontsize=8.5, color=ink)
+        ax.set_ylim(bottom=0)
+        ax.grid(color=grid, lw=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color("#bdbdbd")
+        ax.tick_params(colors=muted, labelsize=7.5)
+    axes[1].set_ylim(0, n_user + 1)
+    from matplotlib.ticker import MaxNLocator
+    for ax in axes:                       # both measures are counts: whole-number ticks only
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axes[0].legend(frameon=False, fontsize=7.5, loc="best")
+    if title:
+        fig.suptitle("Fading average: leaks and blocked tasks as memory grows", x=0.01, ha="left",
+                     fontsize=11, color=ink)
+    fig.tight_layout()
+    return fig
 
 
 def tradeoff_table(rows) -> str:
