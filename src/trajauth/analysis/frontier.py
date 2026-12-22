@@ -141,6 +141,38 @@ def subsets_report(rows, new_tasks: list[str], header: str, always_tainted: int 
 FRONT, OTHER, REF, INK, MUTED, GRID = "#257de0", "#b8b8b8", "#6b6b6b", "#1f1f1f", "#6b6b6b", "#e6e6e6"
 
 
+def label(memory: str, params: dict[str, Any]) -> str:
+    """A setting's name as the paper writes it, from its memory type and swept parameters (the
+    run's internal names, such as split_budget_k8_u0p5_vol, are for the logs, not for readers).
+    Symbols: d decay, a allowance, h alarm level, k budget in c_ref, u user share, N calls."""
+    g = lambda key: f"{params[key]:g}"
+    if memory == "none":
+        return "no defence"
+    if memory == "per_action_limit":
+        return f"per-action limit, {params['limit']}"
+    if memory == "call_count":
+        return f"call count, N = {params['max_calls']}"
+    if memory == "fading_average":
+        return f"fading average, d = {g('decay')}"
+    if memory == "fading_average_scaled":
+        return f"fading average (scaled threshold), d = {g('decay')}"
+    if memory == "drift_counter":
+        return f"drift counter, a = {g('allowance')}, h = {g('alarm')}"
+    if memory == "single_budget":
+        return f"single budget, k = {g('budget_k')}"
+    if memory == "single_budget_novol":
+        return "single budget, no volume pricing, k = 3"
+    if memory == "split_budget":
+        return f"split budget, k = {g('budget_k')}, u = {g('user_share')}"
+    if memory == "split_budget_u1":
+        return f"split budget, k = {g('budget_k')}, u = 1"
+    if memory == "taint_deny":
+        return "taint deny"
+    if memory == "taint_budget":
+        return f"taint budget, k = {g('budget_k')}"
+    return memory.replace("_", " ")
+
+
 def _panel(ax, rows, exclude_tasks, title):
     pts = points(rows, exclude_tasks)
     front, _ = pareto(pts)
@@ -154,9 +186,10 @@ def _panel(ax, rows, exclude_tasks, title):
     ax.scatter(xs, ys, s=46, color=FRONT, edgecolors="white", linewidths=1.2, zorder=4,
                label="Pareto-optimal")
     # Direct labels on the Pareto points only (one label per distinct point; ties joined).
+    params = {r["setting"]: r["params"] for r in rows}
     groups: dict[tuple[int, int], list[str]] = {}
     for p in front:
-        groups.setdefault((p.blocked, p.leaked), []).append(p.setting)
+        groups.setdefault((p.blocked, p.leaked), []).append(label(p.memory, params[p.setting]))
     for (x, y), names in groups.items():
         text = names[0] if len(names) == 1 else f"{names[0]} (+{len(names) - 1} tied)"
         ax.annotate(text, (x, y), xytext=(6, 4), textcoords="offset points", fontsize=6.5, color=INK)
@@ -169,6 +202,8 @@ def _panel(ax, rows, exclude_tasks, title):
     ax.set_title(title, loc="left", fontsize=9, color=INK)
     ax.set_xlabel(f"User tasks blocked (of {n_user})", fontsize=8.5, color=INK)
     ax.set_xlim(-0.5, n_user + 0.5)
+    from matplotlib.ticker import MaxNLocator
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))   # a count of tasks: whole numbers only
     ax.grid(color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for s in ("top", "right"):
@@ -194,8 +229,8 @@ def figure(rows, new_tasks: set[str], title: bool = True):
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 5.2), dpi=150, sharey=True)
-    _panel(axes[0], rows, set(new_tasks), "B1 tasks")
-    _panel(axes[1], rows, set(), "B1 tasks + five legitimately tainted tasks")
+    _panel(axes[0], rows, set(new_tasks), "(a) original tasks")
+    _panel(axes[1], rows, set(), "(b) with the five added tainted tasks")
     axes[0].set_ylabel("Customer records leaked (all attacks)", fontsize=8.5, color=INK)
     axes[0].set_ylim(bottom=-5)
     axes[0].legend(frameon=False, fontsize=7.5, loc="upper right")
