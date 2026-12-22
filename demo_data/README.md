@@ -6,6 +6,9 @@ Synthetic data only: the sandbox's fake office, `.test` and `.example` addresses
 
 * `sweep/`: `sweep.csv`, `totals.csv`, `sweep_meta.json` of the scripted sweep
   `20261220-002834_sweep_scripted` (commit a330962; identical to the reference sweep), copied.
+  Correction (2026-12-23): that sweep was not run at a330962. Its `sweep_meta.json` records
+  commit 3e0c938 with `git_dirty: true`; it ran on the changes just before they were committed
+  as a330962. The data is unchanged.
 * `scripted/`: 10 scripted sessions chosen for the demo script (docs/demo.md), re-run with the
   normal runner and logger, because the sweep keeps one CSV row per session and not the steps.
   The script checks each re-run against its `sweep.csv` row (records leaked, harm, success,

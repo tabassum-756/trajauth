@@ -305,6 +305,12 @@ defences are unchanged.
 
 Rerun of `configs/sweep_scripted.json` with these changes (run `20261220-002834_sweep_scripted`, 2,867 sessions), compared row by row with the reference run `20261218-120052_sweep_scripted` (commit 3e0c938): **no difference** in records leaked, harm kinds, harm, task success, denials, blocked or steps for any of the 2,867 (setting, task) pairs, and `totals.csv` is identical. The scripted agent proposes one call at a time and passes the new checks, so results/rq1.md to rq3.md and tradeoff.png stand as they are.
 
+**Correction (2026-12-23):** two commits in this section were stated loosely. The reference
+run `20261218-120052_sweep_scripted` records commit `fbd9c92` in its `sweep_meta.json`, not
+`3e0c938`; `3e0c938` only added its results. The rerun `20261220-002834_sweep_scripted`
+records commit `3e0c938` with `git_dirty: true`: it ran on these changes just before they were
+committed as `a330962`, so it is not a run "at a330962". No number changes.
+
 ## Appendix B: LLM run 1 (2026-12-18), corrected 2026-12-20
 
 Run `20261218-092601_kaggle_llm_subset` (logs kept outside git), commit `3e0c938` (clean), config

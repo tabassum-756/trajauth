@@ -10,7 +10,12 @@ Exploratory study, seed 0. Details: rq1.md, rq2.md, rq3.md, tradeoff.md / tradeo
 | Agent | scripted, always obeys the injection (worst-case attacker) | qwen2.5:7b, temperature 0, one tool call per reply |
 | Settings | 61 (6 defences over their parameter ranges, plus allow_all) | 7 (allow_all and one middle setting per defence) |
 | Tasks | 47 (37 attacks, 10 benign) | 28 (21 attacks, 7 benign) |
-| Sessions | 2,867 (run `20261218-120052`, commit fbd9c92; rerun at a330962: identical) | 196 (run `20261220-040015`, commit b104a29; run 2 `20261219-192100` at a330962) |
+| Sessions | 2,867 (run `20261218-120052`, commit fbd9c92; rerun at a330962: identical; see the correction below the table) | 196 (run `20261220-040015`, commit b104a29; run 2 `20261219-192100` at a330962) |
+
+**Correction (2026-12-23):** the sweep rerun was not made at a330962. Run
+`20261220-002834_sweep_scripted` records commit 3e0c938 with `git_dirty: true`: it ran on the
+run 2 changes just before they were committed as a330962 (results/llm_subset.md, A.8). The
+numbers are unchanged. LLM run 2 itself did run at a330962 from a clean tree.
 
 Pricing is shared by every priced defence: severities set with the OWASP risk rating method (no rater study) x P(harm kind | action), in units
 of c_ref (one untainted confidential send to an outside address), with volume pricing (the
