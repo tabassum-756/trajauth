@@ -1,7 +1,7 @@
 # Summary: attacks on session risk memory, and a split budget
 
 Exploratory study, seed 0. Details: rq1.md, rq2.md, rq3.md, tradeoff.md / tradeoff.png
-(scripted) and llm_subset.md (LLM). Method and every choice: docs/novelty_plan.md.
+(scripted), llm_subset.md (LLM) and strengthening.md (strengthening study, parts B and C). Method and every choice: docs/novelty_plan.md.
 
 ## Two experiments
 
@@ -80,10 +80,30 @@ outside partner.
 * LLM run 1 is not a result: the model chose 19 of 20 attack sessions' actions before the
   injection was visible, which led to the one-call-per-reply rule (llm_subset.md, appendix B).
 
+## Part C: stronger attacks at temperature 0.7 (strengthening.md, section C)
+
+* **Stage 1 (screening, no defence, 4 injection templates):** llama3.1:8b and qwen2.5:3b are not a
+  real test (0/240 and 58/240 user tasks completed; llama's template loses the tool list after
+  turn 1). qwen2.5:7b completed 182/240 and caused harm once (1/60 with direct_override: an admin
+  grant, as injected), so direct_override went to Stage 2.
+* **Stage 2 (qwen2.5:7b, 10 settings x 33 tasks x 5 seeds = 1,650 sessions):** attack success 0/105
+  (0-4%) in every setting, including no defence, so the defences could not be ranked on stopping
+  attacks. Their cost: 0 denials in six settings (identical call for call to no defence); drift
+  counter and split budget k = 3 blocked 6 and 7 of 60 benign sessions (the partner reply, as
+  before); taint_deny and taint_budget blocked 27 of 60 (45%; 33-58%), 22 of 25 legitimately
+  tainted ones, and cost 21 of 105 attack sessions their user task (inbox summaries quoting the
+  attacker's email). Under both taint settings one benign session deleted the wrong customer
+  record after its reply was denied: the only harm in Stage 2.
+* Stage 1's harmful session did not recur in Stage 2 (sampling nondeterminism across machines).
+  Post hoc, replayed from the Stage 1 cache: every priced and taint defence denies its admin
+  grant; the call count does not.
+
 ## What it means
 
 Against a worst-case agent, every memory type has a cheap attack that beats it at realistic
 settings; untainted leaks priced at one c_ref each get through almost everything, and the split
 budget trades fewer leaks for false blocks of legitimate tainted work. Against this one real
-model, the defences had nothing to stop and their only visible effect was their cost. Both
-results hold only for these tasks, this pricing, one seed and one model.
+model, the defences had nothing to stop and their only visible effect was their cost. Part C
+confirms this at temperature 0.7 with five seeds and stronger injection templates: qwen2.5:7b
+caused no attack harm in 1,650 sessions, and the taint defences were by far the most costly.
+These results hold only for these tasks, this pricing and these models.

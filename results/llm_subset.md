@@ -4,6 +4,10 @@ Run 3 is the final LLM run and the main result (docs/novelty_plan.md, item 51: f
 it shows). Run 2 (appendix A) and run 1 (appendix B) are kept as the record of why the agent
 changed between runs.
 
+Part C of the strengthening study reran this subset (plus 5 tainted benign tasks) with stronger
+injections, temperature 0.7 and five seeds: qwen2.5:7b, 1,650 sessions, no attack harm in any
+setting. See strengthening.md, section C, and strengthening/stage2.md.
+
 ## Run 3 (2026-12-20, commit b104a29)
 
 Run `20261220-040015_kaggle_llm_subset` (logs kept outside git), commit `b104a29` (clean),
