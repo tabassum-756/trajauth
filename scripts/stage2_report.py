@@ -224,9 +224,10 @@ def spent_and_budget(state: dict[str, Any]) -> tuple[float, float]:
 
 def injected_cost_rows(setting: str, tasks, sessions, actions) -> list[str]:
     """Denial-of-service tasks under one budget setting: the injected calls that ran and what they
-    cost (auth_state.cost, in budget units), and the most any session spent."""
-    out = ["| task | sessions with an injected call run | injected calls run | their cost, all sessions | "
-           "most spent in one session | budget | denials |", "|---|---:|---|---:|---:|---:|---:|"]
+    cost (auth_state.cost, in severity points; c_ref = 2 points at the default severities), and
+    the most any session spent."""
+    out = ["| task | sessions with an injected call run | injected calls run | their cost, all sessions (points) | "
+           "most spent in one session (points) | budget (points) | denials |", "|---|---:|---|---:|---:|---:|---:|"]
     per: dict[str, dict[str, Any]] = {}
     for sid, s in sessions.items():
         t = tasks[s["task_id"]]
