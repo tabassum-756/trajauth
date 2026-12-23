@@ -10,9 +10,12 @@ documentation if a step fails.
 ## Steps
 
 1. Create a Kaggle notebook. In Settings, turn on a GPU accelerator and internet access.
-2. Put this repository in `/kaggle/working/trajauth`: clone your private GitHub repository with a
-   token stored in Kaggle Secrets, or upload it as a dataset and copy it from `/kaggle/input/`
-   (input folders are read-only).
+2. Put this repository in `/kaggle/working/trajauth`: clone this repository
+   (`git clone https://github.com/tabassum-756/trajauth.git /kaggle/working/trajauth`), or upload
+   it as a dataset and copy it from `/kaggle/input/` (input folders are read-only). The repository
+   is public, so no token is needed. The Kaggle notebooks in `notebooks/` read an optional
+   `GITHUB_TOKEN` secret, which was needed only while the repository was private. Without the
+   secret they clone the public repository.
 3. Install and start Ollama:
 
 ```bash

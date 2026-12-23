@@ -1,4 +1,4 @@
-# Instructions for AI coding assistants (Codex, Copilot, Antigravity, ...)
+# Instructions for AI coding assistants
 
 This repository is a research experiment, not a product. Wrong code here silently produces wrong
 scientific results, so follow these rules exactly. Human team members follow them too.
@@ -13,6 +13,10 @@ harm while still letting it finish legitimate tasks. See README.md for the layou
 1. **Do not implement `src/trajauth/authorizers/risk_budget.py`** until `docs/phase0_spec.md`
    says `Status: FROZEN`. When it is frozen, implement exactly what the spec says. If the spec is
    ambiguous, stop and ask; do not choose for the team.
+   *Recorded exception (2026-12-10, docs/reduced_study.md):* `risk_budget.py` was built for the
+   reduced study before `docs/phase0_spec.md` was frozen, as its header and
+   `docs/reduced_study.md` record. The spec is still `Status: DRAFT`, so every result in this
+   repository is exploratory.
 2. **Measurement is separate from the defense.** No authorizer may import
    `trajauth.sandbox.checkers`, read `World.canaries`, or read `configs/harm_severity.json`
    unless the frozen spec explicitly says so. Never edit `sandbox/checkers.py` or
