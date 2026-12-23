@@ -94,8 +94,7 @@ in a fresh clone. The real-model reports and the replay read the deposited archi
 * The three sweeps gave byte-identical `sweep.csv` and `totals.csv`.
 * Every report matched its committed file. The only differences were the header lines naming
   the run folder and commit, and the dates embedded in the PDF figures.
-* `results/strengthening/frontier.png` differs because the drift counter's label changed after
-  it was made. `paper/figs/Figure_3.pdf` shows the current label.
+* results/strengthening/frontier.png was regenerated after this check with the paper's labels (as in paper/figs/Figure_3.pdf); every point and line drawn is unchanged.
 * The closing section of `sensitivity_frontier.md`, "What the failures are", was written by
   hand. The script writes everything above it.
 
