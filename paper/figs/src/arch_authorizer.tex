@@ -52,9 +52,10 @@
 % ---------------- split budget check ----------------
 \node[q, anchor=west] (taint) at ([xshift=6mm]price.east) {taint\\ flag?};
 \node[share, anchor=west] (bu) at ([xshift=7mm, yshift=11.5mm]taint.east)
-  {\textbf{User share}\enspace$t(a)$ false\\ $B_u = u\,k\,c_{\mathrm{ref}}$};
+  {\textbf{User share}\\ $B_u = u\,k\,c_{\mathrm{ref}}$};
 \node[ushare, anchor=west] (bt) at ([xshift=7mm, yshift=-11.5mm]taint.east)
-  {\textbf{Untrusted share}\\ $t(a)$ true, missing\\ or malformed\\ $B_t = (1-u)\,k\,c_{\mathrm{ref}}$};
+  {\textbf{Untrusted share}\\ $B_t = (1-u)\,k\,c_{\mathrm{ref}}$\\[1pt]
+   {\scriptsize a missing or malformed\\ flag counts as true}};
 \node[q, anchor=west] (fits) at ([xshift=7mm]taint.east -| bu.east) {spent $+$ cost\\ $>$ share?};
 
 \node[outc, draw=denyc, fill=denyf, anchor=west] (deny) at ([xshift=7mm, yshift=9mm]fits.east)
@@ -65,6 +66,8 @@
 \draw[flow] (price.east) -- (taint.west);
 \draw[flow] (taint.north) |- (bu.west);
 \draw[flow] (taint.south) |- (bt.west);
+\node[lab, text=trustline, anchor=south] at ($(taint.north |- bu.west)!0.5!(bu.west)$) {false};
+\node[lab, text=untrustline, anchor=north] at ($(taint.south |- bt.west)!0.5!(bt.west)$) {true};
 \draw[flow] (bu.east) -| (fits.north);
 \draw[flow] (bt.east) -| (fits.south);
 \draw[flow, draw=denyc] (fits.east) -- ++(3mm,0) coordinate (fe) |- (deny.west);

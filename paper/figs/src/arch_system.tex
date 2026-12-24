@@ -68,9 +68,10 @@ risk $r=\mathrm{cost}/c_{\mathrm{ref}}$};
 \node[ubox, text width=3.3cm] (email) at (14.55, 2.05) {\textbf{Outside email}\\ untrusted; may carry\\ an injected instruction};
 \node[font=\footnotesize\bfseries, anchor=south west, inner sep=1pt] (wtitle) at ([yshift=1.5mm]email.north west) {Sandbox office world};
 \coordinate (xc) at (14.55,0);
-\node[box, fill=white, text width=3.3cm] (tools) at (dec -| xc) {\textbf{9 tools}\\ files, inbox, customer records with canary tokens, user roles, email};
+\node[box, fill=white, text width=3.3cm] (tools) at (dec -| xc) {\textbf{9 tools}\\ list, read, write and delete files; read the inbox; send email; query and delete records; set roles};
+\node[box, text width=3.3cm] (trusted) at ($(email.south)!0.5!(tools.north)$) {\textbf{Trusted content}\\ files, customer records with canary tokens, user roles, colleagues' emails};
 \begin{scope}[on background layer]
-  \node[cont, fill=trust!45, fit=(wtitle)(email)(tools), inner ysep=6pt] (world) {};
+  \node[cont, fill=trust!45, fit=(wtitle)(email)(trusted)(tools), inner ysep=6pt] (world) {};
 \end{scope}
 
 % ---------------- attacker ----------------

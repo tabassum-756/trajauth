@@ -81,7 +81,7 @@ Their reports and the replay need no GPU and no model. In the commands for them:
 | Severity check of the frontier findings (Section 8.4) | `python scripts/severity_frontier.py --base-run runs/20261220-131633_sweep_b4 --out runs/sensitivity_b4 --report results/strengthening/sensitivity_frontier.md` | `results/strengthening/sensitivity_frontier.md` | runs at 88b9ea7, script committed in 602939a |
 | Theory check, 2,173 predictions (Section 5) | `python scripts/theory_check.py --sweep runs/20261220-124705_sweep_strengthening --out results/strengthening/theory_check.md` | `results/strengthening/theory_check.md` | ca73032 (results: b1002dd) |
 | No-attack check for the denial-of-service scoring (Section 7.6) | `python results/strengthening/no_attack_check/no_attack_check.py --out results/strengthening/no_attack_check/no_attack_check.csv --check-against runs/20261218-120052_sweep_scripted/sweep.csv` | `results/strengthening/no_attack_check/no_attack_check.csv` | 7f80b14 |
-| Figures 3–5 | `python scripts/export_figures.py --sweep runs/20261218-120052_sweep_scripted --b4-run runs/20261220-131633_sweep_b4 --out paper/figs` | `paper/figs/Figure_1.pdf`, `Figure_2.pdf`, `Figure_3.pdf` (Figures 1–2 are TikZ, in `paper/figs/src/`) | from the runs of fbd9c92 and 242e339 |
+| Figures 3–5 | `python scripts/export_figures.py --sweep runs/20261218-120052_sweep_scripted --b4-run runs/20261220-131633_sweep_b4 --out paper/figs` | `paper/figs/Figure_3.pdf`, `Figure_4.pdf`, `Figure_5.pdf` (Figures 1–2 are TikZ diagrams: `paper/figs/Figure_1.pdf`, `Figure_2.pdf`, sources in `paper/figs/src/`) | from the runs of fbd9c92 and 242e339 |
 | LLM subset, runs 1 / 2 / 3 (Section 8.5.1, Appendix B.1) | `notebooks/kaggle_llm_subset.ipynb` on Kaggle ([docs/kaggle.md](docs/kaggle.md)) | `results/llm_subset.md` | 3e0c938 / a330962 / b104a29 |
 | Model pinning (Section 7.5, Appendix B.3) | `notebooks/kaggle_pin_models.ipynb` on Kaggle | `configs/pins/` | bb3ff55 |
 | Stage 1, three models x four templates (Section 8.5.2) | `notebooks/kaggle_stage1.ipynb` on Kaggle, once per model; report: `python scripts/stage1_report.py --runs <s1>/runs/stage1/* --tasks-root <s1> --checks <s1>/runs/stage1_checks --out results/strengthening/stage1.md` | `results/strengthening/stage1.md` | 15a8a67 |
@@ -94,7 +94,7 @@ in a fresh clone. The real-model reports and the replay read the deposited archi
 * The three sweeps gave byte-identical `sweep.csv` and `totals.csv`.
 * Every report matched its committed file. The only differences were the header lines naming
   the run folder and commit, and the dates embedded in the PDF figures.
-* results/strengthening/frontier.png was regenerated after this check with the paper's labels (as in paper/figs/Figure_3.pdf); every point and line drawn is unchanged.
+* results/strengthening/frontier.png was regenerated after this check with the paper's labels (as in paper/figs/Figure_5.pdf); every point and line drawn is unchanged.
 * The closing section of `sensitivity_frontier.md`, "What the failures are", was written by
   hand. The script writes everything above it.
 
