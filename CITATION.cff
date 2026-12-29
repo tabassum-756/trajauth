@@ -37,6 +37,7 @@ authors:
     orcid: "https://orcid.org/0009-0004-2253-0878"
     affiliation: "Vignan's Lara Institute of Technology and Science"
 license: MIT
+doi: "10.5281/zenodo.25746827"
 repository-code: "https://github.com/tabassum-756/trajauth"
 keywords:
   - prompt injection

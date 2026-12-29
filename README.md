@@ -1,7 +1,6 @@
 # trajauth
 
-<!-- After the v1.3 release, in a follow-up commit: put the Zenodo DOI badge here (Zenodo shows its Markdown on the record page),
-     and replace 10.5281/zenodo.XXXXXXX below with the v1.3 DOI. -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25746827.svg)](https://doi.org/10.5281/zenodo.25746827)
 
 trajauth is a sandbox and experiment harness for session-level authorization of tool-using
 large language model (LLM) agents. Every tool call an agent proposes passes through an
@@ -17,7 +16,7 @@ only to drive the agent in the real-model runs.
 | | |
 | --- | --- |
 | Version | 1.3 (Git tag `v1.3`) |
-| Software DOI | on the Zenodo record of this version, also linked from the GitHub release page |
+| Software DOI | https://doi.org/10.5281/zenodo.25746827 |
 | Run data DOI | https://doi.org/10.5281/zenodo.25746628 |
 | Licence | MIT (see [LICENSE](LICENSE)); run data: CC BY 4.0 |
 | Authors | Veerababu Reddy, Usha Rani Uppukonda, Shaik Tabassum, Ghanta Pooja Sri, Thiruveedula Naga Sandeep, Megavath Dattu Naik |
@@ -29,7 +28,7 @@ only to drive the agent in the real-model runs.
 If you use this software, cite the version you used:
 
 > Reddy, V., Uppukonda, U. R., Shaik, T., Ghanta, P. S., Thiruveedula, N. S., & Megavath, D. N. (2026). *trajauth: session-level risk budgets for
-> tool-using LLM agents* (Version 1.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
+> tool-using LLM agents* (Version 1.3) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25746827
 
 ```bibtex
 @software{trajauth_v1_3,
@@ -38,12 +37,12 @@ If you use this software, cite the version you used:
   version   = {1.3},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.XXXXXXX},
+  doi       = {10.5281/zenodo.25746827},
   url       = {https://github.com/tabassum-756/trajauth}
 }
 ```
 
-Replace XXXXXXX with the number of the Zenodo record of the version you used. GitHub's "Cite this
+This is the DOI of version 1.3. GitHub's "Cite this
 repository" button gives the same citation, from [CITATION.cff](CITATION.cff).
 
 The run data behind the paper is a separate Zenodo record:
