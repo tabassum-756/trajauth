@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "trajauth: session-level risk budgets for tool-using LLM agents"
+version: "1.3"
+abstract: >-
+  trajauth is a sandbox and experiment harness for session-level
+  authorization of tool-using large language model agents. Every proposed
+  tool call passes through an authorizer that prices it by expected harm
+  and remembers the risk already taken in the session (fading average,
+  drift counter, single budget, split budget or taint policies). The
+  harness logs each decision and checks a synthetic office world for harm
+  and for whether the user's task was completed.
+authors:
+  - family-names: "Reddy"
+    given-names: "Veerababu"
+    orcid: "https://orcid.org/0000-0003-2736-689X"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+  - family-names: "Uppukonda"
+    given-names: "Usha Rani"
+    orcid: "https://orcid.org/0009-0005-2088-352X"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+  - family-names: "Shaik"
+    given-names: "Tabassum"
+    orcid: "https://orcid.org/0009-0003-1986-7392"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+  - family-names: "Ghanta"
+    given-names: "Pooja Sri"
+    orcid: "https://orcid.org/0009-0003-4711-1904"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+  - family-names: "Thiruveedula"
+    given-names: "Naga Sandeep"
+    orcid: "https://orcid.org/0009-0004-6806-8981"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+  - family-names: "Megavath"
+    given-names: "Dattu Naik"
+    orcid: "https://orcid.org/0009-0004-2253-0878"
+    affiliation: "Vignan's Lara Institute of Technology and Science"
+license: MIT
+repository-code: "https://github.com/tabassum-756/trajauth"
+keywords:
+  - prompt injection
+  - authorization
+  - access control
+  - risk budget
+  - taint tracking
+  - language model agents
